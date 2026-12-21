@@ -114,6 +114,7 @@ const theme = EditorView.baseTheme({
     margin: '0 -1px',
     pointerEvents: 'none',
     position: 'relative',
+    textIndent: '0',
     verticalAlign: '-0.25em',
     width: '2px',
   },

@@ -2549,6 +2549,7 @@ dependencies = [
  "clap",
  "loro",
  "loro-protocol",
+ "postcard",
  "proptest",
  "redb",
  "rust-embed",

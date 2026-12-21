@@ -1,19 +1,38 @@
+import { Toolbar } from '@/components/toolbar';
 import { createEditor } from '@/lib/editor';
 import type { Session } from '@/lib/session';
 import { useEffect, useRef } from 'react';
 
 export function Editor({ session }: { session: Session }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const parent = useRef<HTMLDivElement>(null);
+
+  const editor = useRef<ReturnType<typeof createEditor>>(null);
 
   useEffect(() => {
-    const editor = createEditor(ref.current!, session);
+    const current = createEditor(parent.current!, session);
 
-    editor.view.focus();
+    editor.current = current;
+
+    if (matchMedia('(pointer: fine)').matches) {
+      current.view.focus();
+    }
 
     return () => {
-      editor.destroy();
+      editor.current = null;
+      current.destroy();
     };
   }, [session]);
 
-  return <div className='min-h-0 flex-1' ref={ref} />;
+  return (
+    <>
+      <div className='min-h-0 flex-1' ref={parent} />
+      <Toolbar
+        onRun={(command) => {
+          if (editor.current) {
+            command(editor.current.view);
+          }
+        }}
+      />
+    </>
+  );
 }

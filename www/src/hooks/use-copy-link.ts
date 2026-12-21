@@ -1,14 +1,9 @@
-import { Button } from '@/components/ui/button';
 import { useEffect, useState } from 'react';
 
-const LABELS = {
-  copied: 'Copied',
-  failed: 'Copy failed',
-  idle: 'Copy link',
-};
+export type CopyState = 'copied' | 'failed' | 'idle';
 
-export function CopyLink() {
-  const [state, setState] = useState<keyof typeof LABELS>('idle');
+export function useCopyLink() {
+  const [state, setState] = useState<CopyState>('idle');
 
   useEffect(() => {
     if (state === 'idle') {
@@ -33,5 +28,5 @@ export function CopyLink() {
     }
   };
 
-  return <Button onClick={() => void copy()}>{LABELS[state]}</Button>;
+  return { copy, state };
 }

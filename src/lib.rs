@@ -20,7 +20,7 @@ use {
   camino::{Utf8Path, Utf8PathBuf},
   clap::{Parser, ValueHint},
   loro::{
-    ExportMode, LoroDoc, LoroEncodeError, LoroError, Subscription,
+    ExportMode, LoroDoc, LoroEncodeError, LoroError, LoroValue, Subscription,
     VersionVector,
     awareness::{EphemeralEventTrigger, EphemeralStore},
   },

@@ -1,4 +1,4 @@
-import type { Value } from 'loro-crdt';
+import { readStorage, writeStorage } from '@/lib/storage';
 
 export const COLORS = [
   'blue',
@@ -37,7 +37,7 @@ const ANIMALS = [
   'Wren',
 ];
 
-const MAX_NAME_LENGTH = 40;
+export const MAX_NAME_LENGTH = 40;
 
 const STORAGE_KEY = 'person';
 
@@ -52,36 +52,25 @@ function pick<T>(values: readonly T[]): T {
   return values[Math.floor(Math.random() * values.length)];
 }
 
-export function parsePerson(value: Value | undefined): Person | undefined {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    Array.isArray(value) ||
-    value instanceof Uint8Array
-  ) {
+export function parsePerson(value: unknown): Person | undefined {
+  if (typeof value !== 'object' || value === null) {
     return undefined;
   }
 
-  const color = COLORS.find((color) => color === value.color);
+  const person: { color?: unknown; name?: unknown } = value;
+
+  const color = COLORS.find((color) => color === person.color);
 
   const name =
-    typeof value.name === 'string'
-      ? value.name.trim().slice(0, MAX_NAME_LENGTH)
+    typeof person.name === 'string'
+      ? person.name.trim().slice(0, MAX_NAME_LENGTH)
       : '';
 
   return color && name ? { color, name } : undefined;
 }
 
-function storedPerson(): Person | undefined {
-  try {
-    return parsePerson(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null'));
-  } catch {
-    return undefined;
-  }
-}
-
 export function loadPerson(): Person {
-  const stored = storedPerson();
+  const stored = parsePerson(readStorage(STORAGE_KEY));
 
   if (stored) {
     return stored;
@@ -92,11 +81,11 @@ export function loadPerson(): Person {
     name: `${pick(ADJECTIVES)} ${pick(ANIMALS)}`,
   };
 
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(person));
-  } catch {
-    return person;
-  }
+  savePerson(person);
 
   return person;
+}
+
+export function savePerson(person: Person): void {
+  writeStorage(STORAGE_KEY, person);
 }

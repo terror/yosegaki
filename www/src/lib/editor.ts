@@ -1,5 +1,8 @@
 import { applyTransaction, deltaToChanges } from '@/lib/changes';
 import { cursors, setCursors } from '@/lib/cursors';
+import { toggleBold, toggleItalic } from '@/lib/format';
+import { links } from '@/lib/links';
+import { livePreview } from '@/lib/live-preview';
 import type { Session } from '@/lib/session';
 import { defaultKeymap } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
@@ -11,23 +14,11 @@ import type { LoroEventBatch } from 'loro-crdt';
 
 const TITLE_LINES = 20;
 
+const FOLLOW_MARGIN = 96;
+
 const synced = Annotation.define<boolean>();
 
 const highlightStyle = HighlightStyle.define([
-  {
-    fontSize: 'var(--text-title)',
-    fontWeight: '600',
-    letterSpacing: 'var(--text-title--letter-spacing)',
-    lineHeight: 'var(--text-title--line-height)',
-    tag: tags.heading1,
-  },
-  {
-    fontSize: 'var(--text-heading)',
-    fontWeight: '600',
-    letterSpacing: 'var(--text-heading--letter-spacing)',
-    lineHeight: 'var(--text-heading--line-height)',
-    tag: tags.heading2,
-  },
   { fontWeight: '600', tag: tags.heading },
   { fontWeight: '600', tag: tags.strong },
   { fontStyle: 'italic', tag: tags.emphasis },
@@ -36,6 +27,7 @@ const highlightStyle = HighlightStyle.define([
   { fontFamily: 'var(--font-mono)', fontSize: '0.9em', tag: tags.monospace },
   {
     color: 'var(--muted-foreground)',
+    fontWeight: '400',
     tag: [tags.contentSeparator, tags.processingInstruction, tags.quote],
   },
 ]);
@@ -47,7 +39,7 @@ const theme = EditorView.theme({
     caretColor: 'var(--foreground)',
     margin: '0 auto',
     maxWidth: '680px',
-    padding: '56px 24px 96px',
+    padding: 'var(--editor-padding)',
   },
   '.cm-line': { padding: '0' },
   '.cm-placeholder': { color: 'var(--muted-foreground)' },
@@ -83,6 +75,11 @@ export function createEditor(parent: HTMLElement, session: Session) {
     return true;
   };
 
+  const unfollow = () => {
+    session.follow(undefined);
+    return false;
+  };
+
   const view = new EditorView({
     parent,
     state: EditorState.create({
@@ -108,6 +105,11 @@ export function createEditor(parent: HTMLElement, session: Session) {
             return command();
           },
         }),
+        EditorView.domEventHandlers({
+          mousedown: unfollow,
+          touchmove: unfollow,
+          wheel: unfollow,
+        }),
         EditorView.lineWrapping,
         EditorView.updateListener.of((update) => {
           const local = update.transactions.filter(
@@ -115,6 +117,10 @@ export function createEditor(parent: HTMLElement, session: Session) {
           );
 
           for (const transaction of local) {
+            if (transaction.docChanged || transaction.isUserEvent('select')) {
+              unfollow();
+            }
+
             if (transaction.docChanged) {
               applyTransaction(text, transaction);
               doc.commit();
@@ -137,9 +143,17 @@ export function createEditor(parent: HTMLElement, session: Session) {
         keymap.of([
           { key: 'Mod-z', preventDefault: true, run: undo, shift: redo },
           { key: 'Mod-y', preventDefault: true, run: redo },
+          { key: 'Mod-b', preventDefault: true, run: toggleBold },
+          { key: 'Mod-i', preventDefault: true, run: toggleItalic },
           ...defaultKeymap,
         ]),
-        markdown({ base: markdownLanguage, completeHTMLTags: false }),
+        links,
+        livePreview,
+        markdown({
+          base: markdownLanguage,
+          completeHTMLTags: false,
+          extensions: { remove: ['SetextHeading'] },
+        }),
         placeholder('Start writing'),
         syntaxHighlighting(highlightStyle),
         theme,
@@ -147,11 +161,35 @@ export function createEditor(parent: HTMLElement, session: Session) {
     }),
   });
 
+  let { following } = session.getSnapshot();
+
+  const cursorEffects = (y: 'center' | 'nearest') => {
+    const cursors = session.cursors();
+
+    const followed = cursors.find(({ peer }) => peer === following);
+
+    return [
+      setCursors.of(cursors),
+      ...(followed
+        ? [
+            EditorView.scrollIntoView(followed.head, {
+              y,
+              yMargin: FOLLOW_MARGIN,
+            }),
+          ]
+        : []),
+    ];
+  };
+
   const applyEvent = ({ by, events, origin }: LoroEventBatch) => {
     const restored = by === 'local' && origin === 'undo';
 
     if (by === 'local' && !restored) {
       return;
+    }
+
+    if (restored) {
+      unfollow();
     }
 
     for (const { diff } of events) {
@@ -167,7 +205,7 @@ export function createEditor(parent: HTMLElement, session: Session) {
         view.dispatch({
           annotations: synced.of(true),
           changes,
-          effects: setCursors.of(session.cursors()),
+          effects: cursorEffects('nearest'),
           ...(restored && { scrollIntoView: true, selection: { anchor: end } }),
         });
       }
@@ -178,7 +216,18 @@ export function createEditor(parent: HTMLElement, session: Session) {
     text.subscribe(applyEvent),
     presence.subscribe(({ by }) => {
       if (by !== 'local') {
-        view.dispatch({ effects: setCursors.of(session.cursors()) });
+        view.dispatch({ effects: cursorEffects('nearest') });
+      }
+    }),
+    session.subscribe(() => {
+      const { following: next } = session.getSnapshot();
+
+      if (next !== following) {
+        following = next;
+
+        if (following) {
+          view.dispatch({ effects: cursorEffects('center') });
+        }
       }
     }),
   ];

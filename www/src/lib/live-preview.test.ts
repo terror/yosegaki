@@ -1,0 +1,81 @@
+import { livePreview } from '@/lib/live-preview';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { EditorView } from '@codemirror/view';
+import { expect, test } from 'bun:test';
+
+function open(doc: string) {
+  const view = new EditorView({
+    doc,
+    extensions: [markdown({ base: markdownLanguage }), livePreview],
+    parent: document.body,
+  });
+
+  return {
+    lines: () =>
+      [...view.contentDOM.querySelectorAll('.cm-line')].map(
+        ({ textContent }) => textContent
+      ),
+    view,
+  };
+}
+
+test.each([
+  ['# foo', 'foo'],
+  ['## foo ##', 'foo '],
+  ['#', '#'],
+  ['**foo** *bar* ~~baz~~', 'foo bar baz'],
+  ['`foo`', 'foo'],
+  ['\\*foo\\*', '*foo*'],
+  ['[foo](https://foo.com "bar")', 'foo'],
+  ['[foo]', '[foo]'],
+  ['<https://foo.com>', 'https://foo.com'],
+  ['> foo', 'foo'],
+  ['- foo', '•foo'],
+  ['1. foo', '1. foo'],
+  ['- [ ] foo', 'foo'],
+  ['---', ''],
+])('%p hides syntax', (doc, expected) => {
+  const { lines, view } = open(doc);
+
+  expect(lines()).toEqual([expected]);
+
+  view.destroy();
+});
+
+test('syntax shows on the line being edited', () => {
+  const { lines, view } = open('**foo**\n- **bar**\n\n# baz');
+
+  Object.defineProperty(view, 'hasFocus', { value: true });
+
+  view.dispatch({ selection: { anchor: 0 } });
+
+  expect(lines()).toEqual(['**foo**', '•bar', '', 'baz']);
+
+  view.dispatch({ selection: { anchor: 10 } });
+
+  expect(lines()).toEqual(['foo', '•**bar**', '', 'baz']);
+
+  view.dispatch({ selection: { anchor: 8 } });
+
+  expect(lines()).toEqual(['foo', '- **bar**', '', 'baz']);
+
+  view.destroy();
+});
+
+test('clicking a checkbox toggles the task', () => {
+  const { view } = open('- foo\n  - [ ] bar');
+
+  const click = () => {
+    view.contentDOM.querySelector<HTMLInputElement>('.cm-checkbox')!.click();
+  };
+
+  click();
+
+  expect(view.state.doc.toString()).toBe('- foo\n  - [x] bar');
+
+  click();
+
+  expect(view.state.doc.toString()).toBe('- foo\n  - [ ] bar');
+
+  view.destroy();
+});

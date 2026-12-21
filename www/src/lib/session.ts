@@ -31,6 +31,7 @@ export type RemoteCursor = Person & {
 };
 
 export type Snapshot = {
+  following: string | undefined;
   participants: Participant[];
   ready: boolean;
   status: RoomJoinStatusValue;
@@ -62,6 +63,7 @@ export class Session {
   private selection: Record<string, Value> = {};
 
   private snapshot: Snapshot = {
+    following: undefined,
     participants: [],
     ready: false,
     status: RoomJoinStatus.Connecting,
@@ -69,14 +71,23 @@ export class Session {
   };
 
   constructor(
-    documentId: string,
-    private readonly person: Person,
+    readonly documentId: string,
+    private person: Person,
     url: string
   ) {
     this.doc.setRecordTimestamp(true);
 
     this.presence.subscribe(() => {
-      this.update({ participants: this.participants() });
+      const participants = this.participants();
+
+      const { following } = this.snapshot;
+
+      this.update({
+        following: participants.some(({ peer }) => peer === following)
+          ? following
+          : undefined,
+        participants,
+      });
     });
 
     this.publish();
@@ -96,10 +107,12 @@ export class Session {
       }
     });
 
-    void this.connect(documentId);
+    void this.connect();
   }
 
-  private async connect(documentId: string): Promise<void> {
+  private async connect(): Promise<void> {
+    const { documentId } = this;
+
     const [document, presence] = this.adaptors;
 
     try {
@@ -158,6 +171,12 @@ export class Session {
     }
   }
 
+  follow(peer: string | undefined): void {
+    if (peer !== this.snapshot.following) {
+      this.update({ following: peer });
+    }
+  }
+
   readonly getSnapshot = (): Snapshot => this.snapshot;
 
   private offset(cursor: Uint8Array): number | undefined {
@@ -202,6 +221,12 @@ export class Session {
     };
 
     this.selection = cursors.anchor && cursors.head ? cursors : {};
+
+    this.publish();
+  }
+
+  setPerson(person: Person): void {
+    this.person = person;
 
     this.publish();
   }

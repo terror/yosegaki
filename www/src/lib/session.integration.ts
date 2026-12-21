@@ -42,6 +42,12 @@ test('people write together', async () => {
   const foo = await open('foo', 'foo');
   const bar = await open('foo', 'bar');
 
+  await waitFor(() => {
+    expect(bar.names()).toEqual(['bar', 'foo']);
+  });
+
+  bar.session.follow(foo.session.doc.peerIdStr);
+
   foo.type('# foo\n😀');
 
   await waitFor(() => {
@@ -55,7 +61,11 @@ test('people write together', async () => {
   expect(bar.session.getSnapshot().title).toBe('foo');
   expect(document.querySelector('.cm-person-flag')?.textContent).toBe('bar');
 
+  expect(bar.session.getSnapshot().following).toBe(foo.session.doc.peerIdStr);
+
   bar.type('bar\n');
+
+  expect(bar.session.getSnapshot().following).toBeUndefined();
 
   await waitFor(() => {
     expect(foo.text()).toBe('bar\n# foo\n😀');
@@ -76,9 +86,12 @@ test('people write together', async () => {
     expect(bar.text()).toBe('bar\n# foo\n😀');
   });
 
+  bar.session.follow(foo.session.doc.peerIdStr);
+
   foo.close();
 
   await waitFor(() => {
+    expect(bar.session.getSnapshot().following).toBeUndefined();
     expect(bar.names()).toEqual(['bar']);
     expect(bar.session.cursors()).toEqual([]);
   });

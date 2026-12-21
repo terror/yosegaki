@@ -4,7 +4,17 @@
 @import '@fontsource-variable/geist';
 @import '@fontsource-variable/geist-mono';
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:not(:where([data-theme='light'], [data-theme='light'] *)) {
+      @slot;
+    }
+  }
+
+  &:where([data-theme='dark'], [data-theme='dark'] *) {
+    @slot;
+  }
+}
 
 :root {
   color-scheme: light dark;
@@ -16,6 +26,8 @@
   --card: var(--popover);
   --card-foreground: var(--foreground);
   --destructive: light-dark(#b42318, #ff9a8b);
+  --editor-padding: 28px 20px 40px;
+  --editor-title: 1.75rem;
   --foreground: light-dark(#0d0d0d, #ededed);
   --input: light-dark(#8a8a8a, #757575);
   --muted: light-dark(#f3f3f3, #232323);
@@ -46,6 +58,19 @@
   --sidebar-border: var(--border);
   --sidebar-foreground: var(--foreground);
   --sidebar-ring: var(--ring);
+
+  @media (width >= 40rem) {
+    --editor-padding: 56px 24px 96px;
+    --editor-title: 2rem;
+  }
+
+  &[data-theme='dark'] {
+    color-scheme: dark;
+  }
+
+  &[data-theme='light'] {
+    color-scheme: light;
+  }
 }
 
 @theme inline {

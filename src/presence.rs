@@ -79,11 +79,23 @@ impl Presence {
     self
       .owners
       .extract_if(.., |_key, owner| *owner == id)
-      .map(|(key, _owner)| {
-        self.store.delete(&key);
-        self.store.encode(&key)
-      })
+      .filter_map(|(key, _owner)| Self::tombstone(&self.store.encode(&key)))
+      .filter(|tombstone| self.store.apply(tombstone).is_ok())
       .collect()
+  }
+
+  fn tombstone(entry: &[u8]) -> Option<Vec<u8>> {
+    let (key, _value, timestamp) =
+      postcard::from_bytes::<Vec<(String, Option<LoroValue>, i64)>>(entry)
+        .ok()?
+        .pop()?;
+
+    postcard::to_allocvec(&vec![(
+      key,
+      None::<LoroValue>,
+      timestamp.saturating_add(1),
+    )])
+    .ok()
   }
 }
 
@@ -101,12 +113,22 @@ mod tests {
 
     presence.apply(0, &client.encode("foo")).unwrap();
 
-    client.set("bar", 2);
+    let ahead = postcard::to_allocvec(&vec![(
+      "bar",
+      Some(LoroValue::from(2)),
+      i64::MAX - 1,
+    )])
+    .unwrap();
+
+    client.apply(&ahead).unwrap();
 
     presence.apply(1, &client.encode_all()).unwrap();
 
-    presence.remove(1);
+    for update in presence.remove(1) {
+      client.apply(&update).unwrap();
+    }
 
+    assert_eq!(client.keys(), ["foo"]);
     assert_eq!(presence.store.keys(), ["foo"]);
   }
 }
