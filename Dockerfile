@@ -15,6 +15,8 @@ RUN cargo build --release --locked
 
 FROM debian:trixie-slim
 
+WORKDIR /data
+
 COPY --from=server /app/target/release/yosegaki /usr/local/bin/yosegaki
 
 ENV YOSEGAKI_ADDRESS=0.0.0.0

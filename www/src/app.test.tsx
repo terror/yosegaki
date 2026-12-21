@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { expect, test } from 'bun:test';
 
 test('app', () => {
-  render(<App />);
+  render(<App session={new Promise(() => {})} />);
 
   expect(screen.getByRole('heading').textContent).toBe('yosegaki');
 });

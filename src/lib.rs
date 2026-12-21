@@ -1,32 +1,87 @@
 use {
   self::{
-    arguments::Arguments, assets::Assets, error::Error, server::Server,
+    arguments::Arguments, assets::Assets, channel::Channel,
+    completion::Completion, connection::Connection, error::Error,
+    fragments::Fragments, frame::Frame, membership::Membership, outbox::Outbox,
+    presence::Presence, request::Request, room::Room, room_id::RoomId,
+    room_id_error::RoomIdError, rooms::Rooms, server::Server, storage::Storage,
     subcommand::Subcommand,
   },
   axum::{
     Router,
+    extract::{
+      State,
+      ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade, close_code},
+    },
     http::{StatusCode, Uri, header},
     response::{IntoResponse, Response},
     routing::get,
   },
-  clap::Parser,
+  camino::{Utf8Path, Utf8PathBuf},
+  clap::{Parser, ValueHint},
+  loro::{
+    ExportMode, LoroDoc, LoroEncodeError, LoroError, Subscription,
+    VersionVector,
+    awareness::{EphemeralEventTrigger, EphemeralStore},
+  },
+  loro_protocol::{
+    BatchId, BytesReader, CrdtType, JoinErrorCode, MAX_MESSAGE_SIZE,
+    MessageType, Permission, ProtocolMessage, UpdateStatusCode,
+  },
+  redb::{Database, ReadableTable, TableDefinition},
   rust_embed::{EmbeddedFile, RustEmbed},
-  snafu::{ErrorCompat, ResultExt, Snafu},
+  snafu::{ErrorCompat, OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::{Backtrace, BacktraceStatus},
-    future, io,
+    collections::BTreeMap,
+    fmt::{self, Display, Formatter},
+    future, io, iter,
     net::{IpAddr, SocketAddr},
     process::ExitCode,
+    str::FromStr,
+    sync::{
+      Arc, Mutex, Weak,
+      atomic::{self, AtomicU64},
+    },
+    time::Duration,
   },
-  tokio::{net::TcpListener, runtime::Runtime, signal},
-  tower_http::trace::TraceLayer,
+  tokio::{
+    net::TcpListener,
+    runtime::Runtime,
+    select, signal,
+    sync::{
+      Notify, OnceCell,
+      mpsc::{self, Permit},
+      oneshot,
+    },
+    task::{self, JoinError, JoinHandle},
+    time::{Instant, sleep_until, timeout},
+  },
+  tower_http::{compression::CompressionLayer, trace::TraceLayer},
   tracing_subscriber::EnvFilter,
 };
 
+#[cfg(test)]
+use loro_protocol::BytesWriter;
+
 mod arguments;
 mod assets;
+mod channel;
+mod completion;
+mod connection;
 mod error;
+mod fragments;
+mod frame;
+mod membership;
+mod outbox;
+mod presence;
+mod request;
+mod room;
+mod room_id;
+mod room_id_error;
+mod rooms;
 mod server;
+mod storage;
 mod subcommand;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

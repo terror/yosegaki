@@ -3,27 +3,44 @@ use super::*;
 pub(crate) struct Server;
 
 impl Server {
-  fn router() -> Router {
+  fn router(rooms: Rooms) -> Router {
     Router::new()
+      .route(
+        "/api/sync",
+        get(
+          async |State(rooms): State<Rooms>, upgrade: WebSocketUpgrade| {
+            upgrade
+              .max_message_size(MAX_MESSAGE_SIZE)
+              .on_upgrade(|socket| Connection::new(rooms, socket).run())
+          },
+        ),
+      )
       .route("/health", get(async || "ok"))
       .fallback_service(get(async |uri: Uri| Assets::respond(&uri)))
+      .layer(CompressionLayer::new())
       .layer(TraceLayer::new_for_http())
+      .with_state(rooms)
   }
 
-  pub(crate) async fn run(address: SocketAddr) -> Result {
+  pub(crate) async fn run(address: SocketAddr, database: &Utf8Path) -> Result {
     let listener = TcpListener::bind(address)
       .await
       .context(error::BindListener { address })?;
+
+    let (storage, task) = Storage::open(database)?;
 
     println!(
       "listening on http://{}",
       listener.local_addr().context(error::ListenerAddress)?,
     );
 
-    axum::serve(listener, Self::router())
-      .with_graceful_shutdown(Self::shutdown())
-      .await
-      .context(error::Serve)
+    let server = axum::serve(listener, Self::router(Rooms::new(storage)))
+      .with_graceful_shutdown(Self::shutdown());
+
+    select! {
+      result = server => result.context(error::Serve),
+      result = task => result.context(error::StorageTask)?,
+    }
   }
 
   async fn shutdown() {
@@ -46,7 +63,7 @@ impl Server {
     #[cfg(not(unix))]
     let terminate = future::pending::<()>();
 
-    tokio::select! {
+    select! {
       () = interrupt => {}
       () = terminate => {}
     }
@@ -61,6 +78,7 @@ mod tests {
       body::{self, Body},
       http::Request,
     },
+    tempfile::TempDir,
     tower::ServiceExt,
   };
 
@@ -72,7 +90,14 @@ mod tests {
     }
 
     async fn get(path: &str) -> (StatusCode, String) {
-      let response = Server::router()
+      let directory = TempDir::new().unwrap();
+
+      let database = directory.path().join("foo.redb");
+
+      let (storage, _task) =
+        Storage::open(Utf8Path::from_path(&database).unwrap()).unwrap();
+
+      let response = Server::router(Rooms::new(storage))
         .oneshot(Request::get(path).body(Body::empty()).unwrap())
         .await
         .unwrap();

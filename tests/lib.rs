@@ -1,7 +1,21 @@
-use std::{
-  io::{BufRead, BufReader},
-  net::TcpListener,
-  process::{Command, Stdio},
+use {
+  self::{client::Client, server::Server},
+  loro::{ExportMode, LoroDoc, VersionVector, awareness::EphemeralStore},
+  loro_protocol::{BatchId, CrdtType, ProtocolMessage, UpdateStatusCode},
+  proptest::prelude::*,
+  std::{
+    collections::BTreeMap,
+    io::{BufRead, BufReader},
+    net::{TcpListener, TcpStream},
+    process::{Child, Command, ExitStatus, Stdio},
+    time::Duration,
+  },
+  tempfile::TempDir,
+  tungstenite::{Message, WebSocket, stream::MaybeTlsStream},
 };
 
+mod client;
 mod serve;
+mod server;
+mod sync;
+mod web;

@@ -5,18 +5,23 @@ import path from 'path';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  optimizeDeps: {
+    exclude: ['loro-adaptors', 'loro-crdt', 'loro-websocket'],
+  },
   plugins: [
     react(),
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
   ],
   resolve: {
-    alias: {
-      '@': path.resolve(import.meta.dirname, './src'),
-    },
+    alias: [
+      { find: '@', replacement: path.resolve(import.meta.dirname, './src') },
+      { find: /^loro-crdt$/, replacement: 'loro-crdt/web' },
+    ],
   },
   server: {
     proxy: {
+      '/api': { target: 'http://127.0.0.1:8080', ws: true },
       '/health': 'http://127.0.0.1:8080',
     },
   },

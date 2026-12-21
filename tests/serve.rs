@@ -25,30 +25,26 @@ fn address_in_use() {
 
 #[test]
 fn health() {
-  let mut child = Command::new(env!("CARGO_BIN_EXE_yosegaki"))
-    .args(["serve", "--port", "0"])
-    .stdout(Stdio::piped())
-    .spawn()
-    .unwrap();
+  let server = Server::new();
 
-  let line = BufReader::new(child.stdout.take().unwrap())
-    .lines()
-    .next()
+  let body = ureq::get(format!("http://{}/health", server.address()))
+    .call()
     .unwrap()
+    .body_mut()
+    .read_to_string()
     .unwrap();
 
-  let body = line.strip_prefix("listening on ").map(|url| {
-    ureq::get(format!("{url}/health"))
-      .call()
-      .unwrap()
-      .body_mut()
-      .read_to_string()
-      .unwrap()
-  });
+  assert_eq!(body, "ok");
+}
 
-  child.kill().unwrap();
+#[cfg(unix)]
+#[test]
+fn terminates_with_open_connections() {
+  let mut server = Server::new();
 
-  child.wait().unwrap();
+  let mut client = Client::new();
 
-  assert_eq!(body.as_deref(), Some("ok"));
+  client.connect(&server);
+
+  assert!(server.terminate().success());
 }
