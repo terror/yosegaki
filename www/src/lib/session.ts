@@ -1,9 +1,14 @@
+import { newDocumentId } from '@/lib/document-id';
+import { DocumentStore } from '@/lib/document-store';
+import { METADATA } from '@/lib/history';
 import { type Person, parsePerson } from '@/lib/person';
+import { parseVersion, type Version } from '@/lib/versions';
 import { LoroAdaptor, LoroEphemeralAdaptor } from 'loro-adaptors/loro';
 import {
   Cursor,
   EphemeralStore,
   LoroDoc,
+  type OpId,
   UndoManager,
   type Value,
 } from 'loro-crdt';
@@ -13,6 +18,10 @@ import {
   RoomJoinStatus,
   type RoomJoinStatusValue,
 } from 'loro-websocket';
+
+const CHANGE_MERGE_SECONDS = 60;
+
+const COMPACTION_THRESHOLD = 64;
 
 const HEARTBEAT_INTERVAL = 60_000;
 
@@ -34,8 +43,10 @@ export type Snapshot = {
   following: string | undefined;
   participants: Participant[];
   ready: boolean;
+  saved: boolean;
   status: RoomJoinStatusValue;
   title: string;
+  versions: Version[];
 };
 
 export class Session {
@@ -45,7 +56,10 @@ export class Session {
 
   readonly text = this.doc.getText('text');
 
-  readonly undoManager = new UndoManager(this.doc, { mergeInterval: 500 });
+  readonly undoManager = new UndoManager(this.doc, {
+    excludeOriginPrefixes: [METADATA],
+    mergeInterval: 500,
+  });
 
   private readonly adaptors = [
     new LoroAdaptor(this.doc),
@@ -60,22 +74,46 @@ export class Session {
 
   private readonly listeners = new Set<() => void>();
 
+  private persisting = false;
+
+  private persistedVersion = this.doc.oplogVersion();
+
   private selection: Record<string, Value> = {};
+
+  private readonly signatures = this.doc.getMap('people');
+
+  private signed: Person | undefined;
 
   private snapshot: Snapshot = {
     following: undefined,
     participants: [],
     ready: false,
+    saved: false,
     status: RoomJoinStatus.Connecting,
     title: '',
+    versions: [],
   };
+
+  private store: DocumentStore | undefined;
+
+  private readonly versions = this.doc.getMap('versions');
 
   constructor(
     readonly documentId: string,
     private person: Person,
-    url: string
+    url: string,
+    private readonly isNew = false
   ) {
+    this.doc.setChangeMergeInterval(CHANGE_MERGE_SECONDS);
     this.doc.setRecordTimestamp(true);
+
+    this.versions.subscribe(() => {
+      this.update({
+        versions: Object.entries(this.versions.toJSON()).flatMap(
+          ([id, value]) => parseVersion(id, value) ?? []
+        ),
+      });
+    });
 
     this.presence.subscribe(() => {
       const participants = this.participants();
@@ -101,7 +139,8 @@ export class Session {
     this.client.onStatusChange((status) => {
       if (
         status === ClientStatus.Disconnected &&
-        this.snapshot.status === RoomJoinStatus.Joined
+        (this.snapshot.status === RoomJoinStatus.Connecting ||
+          this.snapshot.status === RoomJoinStatus.Joined)
       ) {
         this.update({ status: RoomJoinStatus.Reconnecting });
       }
@@ -115,12 +154,24 @@ export class Session {
 
     const [document, presence] = this.adaptors;
 
+    await this.load();
+
+    if (this.destroyed) {
+      return;
+    }
+
     try {
       const [room] = await Promise.all([
         this.client.join({
           crdtAdaptor: document,
           onStatusChange: (status) => {
-            this.update({ status });
+            this.update({
+              status:
+                status === RoomJoinStatus.Connecting &&
+                this.client.getStatus() === ClientStatus.Disconnected
+                  ? RoomJoinStatus.Reconnecting
+                  : status,
+            });
           },
           roomId: documentId,
         }),
@@ -164,6 +215,8 @@ export class Session {
 
     this.listeners.clear();
 
+    this.store?.close();
+
     this.client.destroy();
 
     for (const adaptor of this.adaptors) {
@@ -178,6 +231,54 @@ export class Session {
   }
 
   readonly getSnapshot = (): Snapshot => this.snapshot;
+
+  private async load(): Promise<void> {
+    try {
+      const store = await DocumentStore.open(this.documentId);
+
+      const updates = await store.load();
+
+      if (this.destroyed) {
+        store.close();
+        return;
+      }
+
+      if (updates.length > 0) {
+        this.doc.importBatch(updates);
+      }
+
+      this.persistedVersion = this.doc.oplogVersion();
+
+      if (updates.length >= COMPACTION_THRESHOLD) {
+        await store.compact(this.doc.export({ mode: 'snapshot' }));
+      }
+
+      this.store = store;
+
+      this.doc.subscribe(() => void this.persist());
+
+      this.update({ ready: this.isNew || updates.length > 0, saved: true });
+    } catch (error) {
+      console.error(error);
+
+      this.update({ ready: this.isNew });
+    }
+  }
+
+  nameVersion(name: string, frontiers: OpId[], id = newDocumentId()): void {
+    if (name) {
+      this.versions.set(id, {
+        author: this.person.name,
+        frontiers,
+        name,
+        timestamp: Date.now(),
+      });
+    } else {
+      this.versions.delete(id);
+    }
+
+    this.doc.commit({ message: METADATA, origin: METADATA });
+  }
 
   private offset(cursor: Uint8Array): number | undefined {
     try {
@@ -207,11 +308,56 @@ export class Session {
       .toSorted((a, b) => (a.peer < b.peer ? -1 : 1));
   }
 
+  private async persist(): Promise<void> {
+    if (this.persisting) {
+      return;
+    }
+
+    this.persisting = true;
+
+    try {
+      while (
+        this.store &&
+        this.doc.oplogVersion().compare(this.persistedVersion) !== 0
+      ) {
+        const version = this.doc.oplogVersion();
+
+        await this.store.append(
+          this.doc.export({ from: this.persistedVersion, mode: 'update' })
+        );
+
+        this.persistedVersion = version;
+      }
+    } catch (error) {
+      if (!this.destroyed) {
+        console.error(error);
+        this.store = undefined;
+        this.update({ saved: false });
+      }
+    } finally {
+      this.persisting = false;
+    }
+  }
+
   private publish(): void {
     this.presence.set(this.doc.peerIdStr, {
       ...this.person,
       ...this.selection,
     });
+  }
+
+  restore(frontiers: OpId[]): void {
+    const diff = this.doc
+      .diff(this.doc.frontiers(), frontiers, false)
+      .find(([id]) => id === this.text.id)?.[1];
+
+    if (diff?.type === 'text' && diff.diff.length > 0) {
+      this.undoManager.groupStart();
+      this.text.applyDelta(diff.diff);
+      this.doc.commit({ origin: 'restore' });
+      this.undoManager.groupEnd();
+      this.sign();
+    }
   }
 
   select(anchor: number, head: number): void {
@@ -229,11 +375,23 @@ export class Session {
     this.person = person;
 
     this.publish();
+
+    if (this.signed) {
+      this.sign();
+    }
   }
 
   setTitle(title: string): void {
     if (title !== this.snapshot.title) {
       this.update({ title });
+    }
+  }
+
+  sign(): void {
+    if (this.signed !== this.person) {
+      this.signed = this.person;
+      this.signatures.set(this.doc.peerIdStr, { ...this.person });
+      this.doc.commit({ message: METADATA, origin: METADATA });
     }
   }
 

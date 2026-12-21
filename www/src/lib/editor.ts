@@ -1,54 +1,20 @@
+import { appearance } from '@/lib/appearance';
 import { applyTransaction, deltaToChanges } from '@/lib/changes';
 import { cursors, setCursors } from '@/lib/cursors';
 import { toggleBold, toggleItalic } from '@/lib/format';
-import { links } from '@/lib/links';
-import { livePreview } from '@/lib/live-preview';
 import type { Session } from '@/lib/session';
 import { defaultKeymap } from '@codemirror/commands';
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { Annotation, EditorState, type Text } from '@codemirror/state';
 import { EditorView, keymap, placeholder } from '@codemirror/view';
-import { tags } from '@lezer/highlight';
 import type { LoroEventBatch } from 'loro-crdt';
 
 const TITLE_LINES = 20;
 
+const EDITOR = 'editor';
+
 const FOLLOW_MARGIN = 96;
 
 const synced = Annotation.define<boolean>();
-
-const highlightStyle = HighlightStyle.define([
-  { fontWeight: '600', tag: tags.heading },
-  { fontWeight: '600', tag: tags.strong },
-  { fontStyle: 'italic', tag: tags.emphasis },
-  { tag: tags.strikethrough, textDecoration: 'line-through' },
-  { tag: tags.link, textDecoration: 'underline' },
-  { fontFamily: 'var(--font-mono)', fontSize: '0.9em', tag: tags.monospace },
-  {
-    color: 'var(--muted-foreground)',
-    fontWeight: '400',
-    tag: [tags.contentSeparator, tags.processingInstruction, tags.quote],
-  },
-]);
-
-const theme = EditorView.theme({
-  '&': { backgroundColor: 'transparent', height: '100%' },
-  '&.cm-focused': { outline: 'none' },
-  '.cm-content': {
-    caretColor: 'var(--foreground)',
-    margin: '0 auto',
-    maxWidth: '680px',
-    padding: 'var(--editor-padding)',
-  },
-  '.cm-line': { padding: '0' },
-  '.cm-placeholder': { color: 'var(--muted-foreground)' },
-  '.cm-scroller': {
-    fontFamily: 'var(--font-sans)',
-    fontSize: 'var(--text-body)',
-    lineHeight: 'var(--text-body--line-height)',
-  },
-});
 
 function documentTitle(doc: Text): string {
   for (const line of doc.iterLines(1, Math.min(doc.lines, TITLE_LINES) + 1)) {
@@ -85,7 +51,6 @@ export function createEditor(parent: HTMLElement, session: Session) {
     state: EditorState.create({
       doc: text.toString(),
       extensions: [
-        EditorState.lineSeparator.of('\n'),
         EditorView.clipboardInputFilter.of((text) =>
           text.replaceAll(/\r\n?/g, '\n')
         ),
@@ -110,7 +75,6 @@ export function createEditor(parent: HTMLElement, session: Session) {
           touchmove: unfollow,
           wheel: unfollow,
         }),
-        EditorView.lineWrapping,
         EditorView.updateListener.of((update) => {
           const local = update.transactions.filter(
             (transaction) => !transaction.annotation(synced)
@@ -123,7 +87,8 @@ export function createEditor(parent: HTMLElement, session: Session) {
 
             if (transaction.docChanged) {
               applyTransaction(text, transaction);
-              doc.commit();
+              doc.commit({ origin: EDITOR });
+              session.sign();
             }
           }
 
@@ -139,6 +104,7 @@ export function createEditor(parent: HTMLElement, session: Session) {
             session.select(anchor, head);
           }
         }),
+        appearance,
         cursors,
         keymap.of([
           { key: 'Mod-z', preventDefault: true, run: undo, shift: redo },
@@ -147,16 +113,7 @@ export function createEditor(parent: HTMLElement, session: Session) {
           { key: 'Mod-i', preventDefault: true, run: toggleItalic },
           ...defaultKeymap,
         ]),
-        links,
-        livePreview,
-        markdown({
-          base: markdownLanguage,
-          completeHTMLTags: false,
-          extensions: { remove: ['SetextHeading'] },
-        }),
         placeholder('Start writing'),
-        syntaxHighlighting(highlightStyle),
-        theme,
       ],
     }),
   });
@@ -182,9 +139,9 @@ export function createEditor(parent: HTMLElement, session: Session) {
   };
 
   const applyEvent = ({ by, events, origin }: LoroEventBatch) => {
-    const restored = by === 'local' && origin === 'undo';
+    const restored = by === 'local';
 
-    if (by === 'local' && !restored) {
+    if (restored && origin === EDITOR) {
       return;
     }
 

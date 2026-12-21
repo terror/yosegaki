@@ -3,6 +3,7 @@ import { Editor } from '@/components/editor';
 import { Mark } from '@/components/mark';
 import { NameDialog } from '@/components/name-dialog';
 import { Palette } from '@/components/palette';
+import { Past } from '@/components/past';
 import { Button } from '@/components/ui/button';
 import { type CopyState, useCopyLink } from '@/hooks/use-copy-link';
 import { useVisualViewport } from '@/hooks/use-visual-viewport';
@@ -11,7 +12,13 @@ import { hasCommandModifier, paletteShortcut } from '@/lib/links';
 import { savePerson } from '@/lib/person';
 import { loadRecents, saveRecent } from '@/lib/recents';
 import type { Session, Snapshot } from '@/lib/session';
-import { CheckIcon, LinkIcon, MenuIcon, SearchIcon } from 'lucide-react';
+import {
+  CheckIcon,
+  HistoryIcon,
+  LinkIcon,
+  MenuIcon,
+  SearchIcon,
+} from 'lucide-react';
 import { use, useEffect, useState, useSyncExternalStore } from 'react';
 
 const COPY_LABELS: Record<CopyState, string> = {
@@ -20,13 +27,30 @@ const COPY_LABELS: Record<CopyState, string> = {
   idle: 'Copy link',
 };
 
-const STATUS: Record<Snapshot['status'], string> = {
-  connecting: 'Connecting…',
-  disconnected: 'Disconnected. Copy your changes, then reload.',
-  error: 'Can’t sync. Copy your changes, then reload.',
-  joined: '',
-  reconnecting: 'Reconnecting… Keep this tab open.',
-};
+function describeStatus({
+  ready,
+  saved,
+  status,
+}: Pick<Snapshot, 'ready' | 'saved' | 'status'>): string {
+  switch (status) {
+    case 'connecting':
+      return 'Connecting…';
+    case 'joined':
+      return '';
+    case 'reconnecting':
+      if (!ready) {
+        return 'Offline. This document isn’t on this device yet.';
+      }
+
+      return saved
+        ? 'Offline. Changes are saved on this device.'
+        : 'Offline. Keep this tab open.';
+    default:
+      return saved
+        ? 'Can’t sync. Changes are saved on this device.'
+        : 'Can’t sync. Copy your changes, then reload.';
+  }
+}
 
 export default function Document({
   session: promise,
@@ -35,19 +59,26 @@ export default function Document({
 }) {
   const session = use(promise);
 
-  const { following, participants, ready, status, title } =
-    useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
+
+  const { following, participants, ready, title, versions } = snapshot;
 
   const { copy, state: copyState } = useCopyLink();
 
   const [dialog, setDialog] = useState<'name' | 'palette'>();
+
+  const [past, setPast] = useState(false);
 
   useVisualViewport();
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !dialog) {
-        session.follow(undefined);
+        if (past) {
+          setPast(false);
+        } else {
+          session.follow(undefined);
+        }
       }
 
       if (
@@ -67,7 +98,7 @@ export default function Document({
     return () => {
       window.removeEventListener('keydown', listener, { capture: true });
     };
-  }, [dialog, session]);
+  }, [dialog, past, session]);
 
   useEffect(() => {
     if (title) {
@@ -93,10 +124,17 @@ export default function Document({
     setDialog('name');
   };
 
+  const showHistory = () => {
+    setPast(true);
+  };
+
   return (
     <div className='fixed inset-x-0 top-(--viewport-top,0px) flex h-(--viewport-height,100dvh) flex-col'>
       <title>{`${name} · yosegaki`}</title>
-      <header className='flex min-h-14 shrink-0 items-center gap-2 border-b px-2 sm:min-h-13 sm:border-b-0 sm:pr-3 sm:pl-5'>
+      <header
+        className='flex min-h-14 shrink-0 items-center gap-2 border-b px-2 sm:min-h-13 sm:border-b-0 sm:pr-3 sm:pl-5'
+        inert={past}
+      >
         <Button
           aria-label='Commands'
           className='size-11 sm:hidden'
@@ -109,7 +147,8 @@ export default function Document({
         <Mark className='size-5 shrink-0 max-sm:hidden' />
         <h1 className='truncate font-medium'>{name}</h1>
         <output className='truncate text-caption text-muted-foreground'>
-          {STATUS[status] || (followed && `Following ${followed.name}`)}
+          {describeStatus(snapshot) ||
+            (followed && `Following ${followed.name}`)}
         </output>
         <div className='ml-auto flex shrink-0 items-center gap-1 sm:gap-2'>
           <Avatars
@@ -118,6 +157,17 @@ export default function Document({
             onRename={rename}
             participants={participants}
           />
+          <Button
+            aria-label='History'
+            className='max-sm:hidden'
+            disabled={!ready}
+            onClick={showHistory}
+            size='icon'
+            title='History'
+            variant='ghost'
+          >
+            <HistoryIcon strokeWidth={1.75} />
+          </Button>
           <Button
             aria-label='Commands'
             className='max-sm:hidden'
@@ -146,9 +196,19 @@ export default function Document({
           </Button>
         </div>
       </header>
-      <main className='flex min-h-0 flex-1 flex-col'>
+      <main className='flex min-h-0 flex-1 flex-col' inert={past}>
         {ready && <Editor session={session} />}
       </main>
+      {past && ready && (
+        <Past
+          onClose={() => {
+            setPast(false);
+          }}
+          session={session}
+          title={name}
+          versions={versions}
+        />
+      )}
       <Palette
         following={following}
         onCopyLink={() => void copy()}
@@ -160,6 +220,7 @@ export default function Document({
           location.assign(id ? documentPath(id) : '/');
         }}
         onRename={rename}
+        onShowHistory={showHistory}
         open={dialog === 'palette'}
         participants={participants}
         recents={

@@ -1,6 +1,7 @@
 import { linkAt } from '@/lib/links';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { EditorState } from '@codemirror/state';
+import { forceParsing } from '@codemirror/language';
+import { EditorView } from '@codemirror/view';
 import { expect, test } from 'bun:test';
 
 test.each([
@@ -10,10 +11,12 @@ test.each([
   ['[foo](javascript:foo)', undefined],
   ['foo', undefined],
 ])('%p', (doc, expected) => {
-  const state = EditorState.create({
+  const view = new EditorView({
     doc,
     extensions: markdown({ base: markdownLanguage }),
   });
 
-  expect(linkAt(state, 2)).toBe(expected);
+  forceParsing(view);
+
+  expect(linkAt(view.state, 2)).toBe(expected);
 });

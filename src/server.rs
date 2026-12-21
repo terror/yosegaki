@@ -112,10 +112,12 @@ mod tests {
     }
 
     let index = std::fs::read_to_string("www/dist/index.html").unwrap();
+    let worker = std::fs::read_to_string("www/dist/sw.js").unwrap();
 
     check(get("/health").await, StatusCode::OK, "ok");
     check(get("/").await, StatusCode::OK, &index);
     check(get("/foo").await, StatusCode::OK, &index);
+    check(get("/sw.js").await, StatusCode::OK, &worker);
     check(get("/assets/foo.js").await, StatusCode::NOT_FOUND, "");
   }
 }

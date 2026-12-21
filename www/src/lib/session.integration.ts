@@ -1,4 +1,6 @@
+import { DocumentStore } from '@/lib/document-store';
 import { createEditor } from '@/lib/editor';
+import { History } from '@/lib/history';
 import { Session } from '@/lib/session';
 import { waitFor } from '@testing-library/react';
 import { expect, test } from 'bun:test';
@@ -86,6 +88,20 @@ test('people write together', async () => {
     expect(bar.text()).toBe('bar\n# foo\n😀');
   });
 
+  foo.session.nameVersion('baz', foo.session.doc.frontiers(), 'baz');
+
+  await waitFor(() => {
+    expect(bar.session.getSnapshot().versions).toMatchObject([
+      { author: 'foo', name: 'baz' },
+    ]);
+  });
+
+  expect(new History(bar.session.doc).segments()).toMatchObject([
+    { author: { name: 'foo' } },
+    { author: { name: 'bar' } },
+    { author: { name: 'foo' } },
+  ]);
+
   bar.session.follow(foo.session.doc.peerIdStr);
 
   foo.close();
@@ -121,6 +137,45 @@ test('offline edits merge after reconnecting', async () => {
   await waitFor(() => {
     expect(foo.text()).toHaveLength(6);
     expect(bar.text()).toBe(foo.text());
+  });
+
+  foo.close();
+  bar.close();
+});
+
+test('edits made before connecting reach other people', async () => {
+  const offline = new Session(
+    'baz',
+    { color: 'blue', name: 'foo' },
+    'ws://127.0.0.1:1',
+    true
+  );
+
+  await waitFor(() => {
+    expect(offline.getSnapshot().ready).toBe(true);
+  });
+
+  offline.text.insert(0, 'foo');
+  offline.doc.commit();
+
+  await waitFor(async () => {
+    const store = await DocumentStore.open('baz');
+    expect(await store.load()).not.toEqual([]);
+    store.close();
+  });
+
+  const foo = await open('baz', 'foo');
+
+  await waitFor(() => {
+    expect(foo.session.getSnapshot().status).toBe('joined');
+  });
+
+  indexedDB = new IDBFactory();
+
+  const bar = await open('baz', 'bar');
+
+  await waitFor(() => {
+    expect(bar.text()).toBe('foo');
   });
 
   foo.close();

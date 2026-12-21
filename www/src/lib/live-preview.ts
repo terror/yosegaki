@@ -79,7 +79,7 @@ function toggleTask(view: EditorView, position: number): void {
 
   const task = TASK.exec(line.text);
 
-  if (task) {
+  if (task && !view.state.readOnly) {
     const from = line.from + task[1].length;
 
     view.dispatch({

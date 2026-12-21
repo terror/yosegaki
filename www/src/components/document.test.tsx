@@ -1,18 +1,22 @@
 import Document from '@/components/document';
+import { newDocumentId } from '@/lib/document-id';
 import { Session } from '@/lib/session';
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
 } from '@testing-library/react';
-import { expect, test } from 'bun:test';
+import { afterEach, expect, test } from 'bun:test';
 import { EphemeralStore } from 'loro-crdt';
+
+afterEach(cleanup);
 
 test('document', async () => {
   const session = new Session(
-    'foo',
+    newDocumentId(),
     { color: 'blue', name: 'foo' },
     'ws://127.0.0.1:1'
   );
@@ -69,4 +73,59 @@ test('document', async () => {
       self: true,
     });
   });
+});
+
+test('history', async () => {
+  const session = new Session(
+    newDocumentId(),
+    { color: 'blue', name: 'foo' },
+    'ws://127.0.0.1:1',
+    true
+  );
+
+  await act(async () => {
+    render(<Document session={Promise.resolve(session)} />);
+    await Promise.resolve();
+  });
+
+  await waitFor(() => {
+    expect(session.getSnapshot().ready).toBe(true);
+  });
+
+  act(() => {
+    session.text.insert(0, 'foo');
+    session.doc.commit();
+    session.sign();
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: 'History' }));
+
+  const past = screen.getByLabelText('Past version');
+
+  expect(past.textContent).toBe('foo');
+
+  fireEvent.change(screen.getByLabelText('Point in history'), {
+    target: { value: '2' },
+  });
+
+  expect(past.textContent).toBe('fo');
+
+  fireEvent.change(screen.getByLabelText('Version name'), {
+    target: { value: 'bar' },
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+  fireEvent.click(screen.getByRole('button', { name: /^Blank page/ }));
+
+  expect(past.textContent).toBe('');
+
+  fireEvent.click(screen.getByRole('button', { name: 'bar Named by foo' }));
+
+  expect(past.textContent).toBe('fo');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+
+  expect(screen.queryByLabelText('Past version')).toBeNull();
+  expect(screen.getByLabelText('Document').textContent).toBe('fo');
 });

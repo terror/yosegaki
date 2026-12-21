@@ -15,6 +15,7 @@ import {
   EyeIcon,
   EyeOffIcon,
   FileTextIcon,
+  HistoryIcon,
   LinkIcon,
   type LucideIcon,
   MonitorIcon,
@@ -38,6 +39,7 @@ export function Palette({
   onOpenChange,
   onOpenDocument,
   onRename,
+  onShowHistory,
   open,
   participants,
   recents,
@@ -48,6 +50,7 @@ export function Palette({
   onOpenChange: (open: boolean) => void;
   onOpenDocument: (id: string | undefined) => void;
   onRename: () => void;
+  onShowHistory: () => void;
   open: boolean;
   participants: Participant[];
   recents: Recent[];
@@ -79,6 +82,12 @@ export function Palette({
             }
       ),
     { icon: LinkIcon, key: 'copy-link', label: 'Copy link', run: onCopyLink },
+    {
+      icon: HistoryIcon,
+      key: 'history',
+      label: 'Show history',
+      run: onShowHistory,
+    },
     {
       icon: UserIcon,
       key: 'rename',

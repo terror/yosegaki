@@ -1,5 +1,6 @@
 import { livePreview } from '@/lib/live-preview';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { forceParsing } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 import { expect, test } from 'bun:test';
 
@@ -9,6 +10,8 @@ function open(doc: string) {
     extensions: [markdown({ base: markdownLanguage }), livePreview],
     parent: document.body,
   });
+
+  forceParsing(view);
 
   return {
     lines: () =>

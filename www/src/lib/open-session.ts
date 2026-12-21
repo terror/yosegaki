@@ -1,7 +1,10 @@
 import { loadPerson } from '@/lib/person';
 import type { Session } from '@/lib/session';
 
-export async function openSession(documentId: string): Promise<Session> {
+export async function openSession(
+  documentId: string,
+  isNew: boolean
+): Promise<Session> {
   const [{ Session }] = await Promise.all([
     import('@/lib/session'),
     import('loro-crdt/web/loro_wasm.js').then(async ({ default: init }) =>
@@ -13,5 +16,5 @@ export async function openSession(documentId: string): Promise<Session> {
 
   url.protocol = url.protocol.replace('http', 'ws');
 
-  return new Session(documentId, loadPerson(), url.href);
+  return new Session(documentId, loadPerson(), url.href, isNew);
 }

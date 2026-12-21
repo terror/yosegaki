@@ -24,7 +24,7 @@
     "import/no-unassigned-import": [
       "error",
       {
-        "allow": ["**/*.css"]
+        "allow": ["**/*.css", "fake-indexeddb/auto"]
       }
     ],
     "react/exhaustive-deps": "error",
