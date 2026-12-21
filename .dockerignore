@@ -1,0 +1,7 @@
+.env
+.env.local
+.git
+rust-toolchain.toml
+target
+www/dist
+www/node_modules

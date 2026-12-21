@@ -1,0 +1,133 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+:root {
+  color-scheme: light dark;
+
+  --accent: light-dark(#ededed, #2c2c2c);
+  --accent-foreground: var(--foreground);
+  --background: light-dark(#ffffff, #141414);
+  --border: light-dark(#e6e6e6, #2e2e2e);
+  --card: var(--popover);
+  --card-foreground: var(--foreground);
+  --destructive: light-dark(#b42318, #ff9a8b);
+  --foreground: light-dark(#0d0d0d, #ededed);
+  --input: light-dark(#8a8a8a, #757575);
+  --muted: light-dark(#f3f3f3, #232323);
+  --muted-foreground: light-dark(#5d5d5d, #a8a8a8);
+  --person-blue: light-dark(#1f5fc4, #86b4ff);
+  --person-blue-tint: light-dark(#1f5fc424, #86b4ff33);
+  --person-foreground: light-dark(#ffffff, #0d0d0d);
+  --person-green: light-dark(#1c7347, #74cc9c);
+  --person-green-tint: light-dark(#1c734724, #74cc9c33);
+  --person-orange: light-dark(#b04a0c, #f7a066);
+  --person-orange-tint: light-dark(#b04a0c24, #f7a06633);
+  --person-pink: light-dark(#b02a78, #f394c6);
+  --person-pink-tint: light-dark(#b02a7824, #f394c633);
+  --person-teal: light-dark(#0b6c80, #66c7da);
+  --person-teal-tint: light-dark(#0b6c8024, #66c7da33);
+  --person-violet: light-dark(#6a41c2, #bca4f7);
+  --person-violet-tint: light-dark(#6a41c224, #bca4f733);
+  --popover: light-dark(#ffffff, #212121);
+  --popover-foreground: var(--foreground);
+  --primary: light-dark(#0d0d0d, #ededed);
+  --primary-foreground: light-dark(#ffffff, #0d0d0d);
+  --ring: light-dark(#0d0d0d, #ededed);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --sidebar: light-dark(#f9f9f9, #1a1a1a);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-ring: var(--ring);
+}
+
+@theme inline {
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-background: var(--background);
+  --color-border: var(--border);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-destructive: var(--destructive);
+  --color-foreground: var(--foreground);
+  --color-input: var(--input);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-person-blue: var(--person-blue);
+  --color-person-blue-tint: var(--person-blue-tint);
+  --color-person-foreground: var(--person-foreground);
+  --color-person-green: var(--person-green);
+  --color-person-green-tint: var(--person-green-tint);
+  --color-person-orange: var(--person-orange);
+  --color-person-orange-tint: var(--person-orange-tint);
+  --color-person-pink: var(--person-pink);
+  --color-person-pink-tint: var(--person-pink-tint);
+  --color-person-teal: var(--person-teal);
+  --color-person-teal-tint: var(--person-teal-tint);
+  --color-person-violet: var(--person-violet);
+  --color-person-violet-tint: var(--person-violet-tint);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-ring: var(--ring);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --font-mono: 'Geist Mono Variable', ui-monospace, Menlo, monospace;
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  --shadow-popover:
+    0 0 0 1px light-dark(#0000000f, #ffffff1a),
+    0 12px 32px -8px light-dark(#0000002e, #000000b3);
+
+  --text-title: 2rem;
+  --text-title--font-weight: 600;
+  --text-title--letter-spacing: -0.02em;
+  --text-title--line-height: 2.5rem;
+  --text-heading: 1.375rem;
+  --text-heading--font-weight: 600;
+  --text-heading--letter-spacing: -0.01em;
+  --text-heading--line-height: 1.875rem;
+  --text-body: 1.0625rem;
+  --text-body--line-height: 1.75rem;
+  --text-ui: 0.875rem;
+  --text-ui--line-height: 1.25rem;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.125rem;
+  --text-flag: 0.75rem;
+  --text-flag--font-weight: 500;
+  --text-flag--line-height: 1.125rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+
+  html {
+    @apply font-sans;
+  }
+
+  body {
+    @apply bg-background text-ui text-foreground antialiased;
+  }
+}
