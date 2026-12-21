@@ -181,3 +181,50 @@ test('edits made before connecting reach other people', async () => {
   foo.close();
   bar.close();
 });
+
+test('suggestions reach everyone when accepted', async () => {
+  const foo = await open('bob', 'foo');
+  const bar = await open('bob', 'bar');
+
+  foo.type('foo');
+
+  foo.session.compose();
+  foo.session.review.comment('baz');
+
+  foo.session.review.suggest();
+
+  const { draft } = foo.session.review.getSnapshot();
+
+  draft!.text.insert(3, 'bar');
+  draft!.doc.commit();
+
+  foo.session.review.submit('');
+
+  await waitFor(() => {
+    expect(bar.session.review.getSnapshot()).toMatchObject({
+      comments: [{ author: { name: 'foo' }, body: 'baz', from: 0, to: 3 }],
+      suggestions: [{ hunks: [{ from: 3, insert: 'bar' }] }],
+    });
+  });
+
+  expect(bar.view.contentDOM.querySelector('ins')?.textContent).toBe('bar');
+
+  bar.session.review.accept(bar.session.review.getSnapshot().suggestions[0].id);
+
+  bar.type('x');
+
+  await waitFor(() => {
+    expect(foo.text()).toBe('xfoobar');
+    expect(foo.session.review.getSnapshot().suggestions).toEqual([]);
+  });
+
+  const baz = await open('bob', 'baz');
+
+  await waitFor(() => {
+    expect(baz.text()).toBe('xfoobar');
+  });
+
+  foo.close();
+  bar.close();
+  baz.close();
+});

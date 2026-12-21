@@ -15,9 +15,11 @@ import {
   EyeIcon,
   EyeOffIcon,
   FileTextIcon,
+  FilePenIcon,
   HistoryIcon,
   LinkIcon,
   type LucideIcon,
+  MessageSquareIcon,
   MonitorIcon,
   MoonIcon,
   PlusIcon,
@@ -34,23 +36,27 @@ type Action = {
 
 export function Palette({
   following,
+  onComment,
   onCopyLink,
   onFollow,
   onOpenChange,
   onOpenDocument,
   onRename,
   onShowHistory,
+  onSuggest,
   open,
   participants,
   recents,
 }: {
   following: string | undefined;
+  onComment: (() => void) | undefined;
   onCopyLink: () => void;
   onFollow: (peer: string | undefined) => void;
   onOpenChange: (open: boolean) => void;
   onOpenDocument: (id: string | undefined) => void;
   onRename: () => void;
   onShowHistory: () => void;
+  onSuggest: (() => void) | undefined;
   open: boolean;
   participants: Participant[];
   recents: Recent[];
@@ -81,6 +87,26 @@ export function Palette({
               },
             }
       ),
+    ...(onComment
+      ? [
+          {
+            icon: MessageSquareIcon,
+            key: 'comment',
+            label: 'Comment',
+            run: onComment,
+          },
+        ]
+      : []),
+    ...(onSuggest
+      ? [
+          {
+            icon: FilePenIcon,
+            key: 'suggest',
+            label: 'Suggest an edit',
+            run: onSuggest,
+          },
+        ]
+      : []),
     { icon: LinkIcon, key: 'copy-link', label: 'Copy link', run: onCopyLink },
     {
       icon: HistoryIcon,

@@ -8,6 +8,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, expect, test } from 'bun:test';
 import { EphemeralStore } from 'loro-crdt';
@@ -128,4 +129,106 @@ test('history', async () => {
 
   expect(screen.queryByLabelText('Past version')).toBeNull();
   expect(screen.getByLabelText('Document').textContent).toBe('fo');
+});
+
+test('comments and suggestions', async () => {
+  const session = new Session(
+    newDocumentId(),
+    { color: 'blue', name: 'foo' },
+    'ws://127.0.0.1:1',
+    true
+  );
+
+  session.text.insert(0, 'foo');
+  session.doc.commit();
+
+  await act(async () => {
+    render(<Document session={Promise.resolve(session)} />);
+    await Promise.resolve();
+  });
+
+  await waitFor(() => {
+    expect(session.getSnapshot().ready).toBe(true);
+  });
+
+  act(() => {
+    session.compose();
+  });
+
+  fireEvent.change(
+    await screen.findByLabelText('Comment', { selector: 'textarea' }),
+    {
+      target: { value: 'bar' },
+    }
+  );
+
+  fireEvent.click(
+    within(screen.getByRole('region', { name: 'New comment' })).getByRole(
+      'button',
+      { name: 'Comment' }
+    )
+  );
+
+  const comment = await screen.findByRole('region', { name: 'Comment by foo' });
+
+  expect(comment.textContent).toContain('“foo”bar');
+
+  fireEvent.click(within(comment).getByRole('button', { name: 'Reply' }));
+
+  fireEvent.change(
+    within(comment).getByLabelText('Reply', { selector: 'textarea' }),
+    {
+      target: { value: 'baz' },
+    }
+  );
+
+  fireEvent.click(within(comment).getByRole('button', { name: 'Reply' }));
+
+  await within(comment).findByText('baz');
+
+  fireEvent.click(within(comment).getByRole('button', { name: 'Resolve' }));
+
+  await waitFor(() => {
+    expect(comment.isConnected).toBe(false);
+  });
+
+  act(() => {
+    session.review.suggest();
+  });
+
+  const { draft } = session.review.getSnapshot();
+
+  act(() => {
+    draft!.text.insert(3, 'bob');
+    draft!.doc.commit();
+  });
+
+  const send = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'Send suggestion',
+  });
+
+  await waitFor(() => {
+    expect(send.disabled).toBe(false);
+  });
+
+  expect(
+    screen.getByLabelText('Suggested text').querySelector('ins')?.textContent
+  ).toBe('bob');
+
+  fireEvent.click(send);
+
+  const suggestion = await screen.findByRole('region', {
+    name: 'Suggestion by foo',
+  });
+
+  expect(suggestion.textContent).toContain('Add “bob”');
+  expect(session.text.toString()).toBe('foo');
+
+  fireEvent.click(within(suggestion).getByRole('button', { name: 'Accept' }));
+
+  expect(session.text.toString()).toBe('foobob');
+
+  await waitFor(() => {
+    expect(suggestion.isConnected).toBe(false);
+  });
 });

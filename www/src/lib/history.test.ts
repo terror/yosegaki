@@ -1,4 +1,5 @@
-import { History, METADATA } from '@/lib/history';
+import { History } from '@/lib/history';
+import { METADATA } from '@/lib/metadata';
 import { expect, test } from 'bun:test';
 import { LoroDoc, type PeerID } from 'loro-crdt';
 

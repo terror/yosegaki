@@ -4,6 +4,8 @@ import { forceParsing } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 import { expect, test } from 'bun:test';
 
+const PARSE_TIMEOUT = 4000;
+
 function open(doc: string) {
   const view = new EditorView({
     doc,
@@ -11,7 +13,7 @@ function open(doc: string) {
     parent: document.body,
   });
 
-  forceParsing(view);
+  forceParsing(view, doc.length, PARSE_TIMEOUT);
 
   return {
     lines: () =>
@@ -69,6 +71,8 @@ test('clicking a checkbox toggles the task', () => {
   const { view } = open('- foo\n  - [ ] bar');
 
   const click = () => {
+    forceParsing(view, view.state.doc.length, PARSE_TIMEOUT);
+
     view.contentDOM.querySelector<HTMLInputElement>('.cm-checkbox')!.click();
   };
 

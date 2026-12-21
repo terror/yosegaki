@@ -1,7 +1,9 @@
 import { newDocumentId } from '@/lib/document-id';
 import { DocumentStore } from '@/lib/document-store';
-import { METADATA } from '@/lib/history';
+import { CHANGE_MERGE_SECONDS, commitMetadata, METADATA } from '@/lib/metadata';
 import { type Person, parsePerson } from '@/lib/person';
+import { Review } from '@/lib/review';
+import { Store } from '@/lib/store';
 import { parseVersion, type Version } from '@/lib/versions';
 import { LoroAdaptor, LoroEphemeralAdaptor } from 'loro-adaptors/loro';
 import {
@@ -18,8 +20,6 @@ import {
   RoomJoinStatus,
   type RoomJoinStatusValue,
 } from 'loro-websocket';
-
-const CHANGE_MERGE_SECONDS = 60;
 
 const COMPACTION_THRESHOLD = 64;
 
@@ -49,7 +49,7 @@ export type Snapshot = {
   versions: Version[];
 };
 
-export class Session {
+export class Session extends Store<Snapshot> {
   readonly doc = new LoroDoc();
 
   readonly presence = new EphemeralStore(PRESENCE_TIMEOUT);
@@ -72,27 +72,25 @@ export class Session {
 
   private readonly heartbeat: ReturnType<typeof setInterval>;
 
-  private readonly listeners = new Set<() => void>();
-
   private persisting = false;
 
   private persistedVersion = this.doc.oplogVersion();
+
+  private range = { anchor: 0, head: 0 };
+
+  readonly review = new Review(
+    this.doc,
+    () => this.person,
+    (update) => {
+      this.send(update);
+    }
+  );
 
   private selection: Record<string, Value> = {};
 
   private readonly signatures = this.doc.getMap('people');
 
   private signed: Person | undefined;
-
-  private snapshot: Snapshot = {
-    following: undefined,
-    participants: [],
-    ready: false,
-    saved: false,
-    status: RoomJoinStatus.Connecting,
-    title: '',
-    versions: [],
-  };
 
   private store: DocumentStore | undefined;
 
@@ -104,6 +102,16 @@ export class Session {
     url: string,
     private readonly isNew = false
   ) {
+    super({
+      following: undefined,
+      participants: [],
+      ready: false,
+      saved: false,
+      status: RoomJoinStatus.Connecting,
+      title: '',
+      versions: [],
+    });
+
     this.doc.setChangeMergeInterval(CHANGE_MERGE_SECONDS);
     this.doc.setRecordTimestamp(true);
 
@@ -189,6 +197,10 @@ export class Session {
     }
   }
 
+  compose(): void {
+    this.review.compose(this.range.anchor, this.range.head);
+  }
+
   cursors(): RemoteCursor[] {
     return this.people().flatMap(({ peer, person, value }) => {
       if (
@@ -213,7 +225,9 @@ export class Session {
 
     clearInterval(this.heartbeat);
 
-    this.listeners.clear();
+    this.clear();
+
+    this.review.destroy();
 
     this.store?.close();
 
@@ -229,8 +243,6 @@ export class Session {
       this.update({ following: peer });
     }
   }
-
-  readonly getSnapshot = (): Snapshot => this.snapshot;
 
   private async load(): Promise<void> {
     try {
@@ -277,7 +289,7 @@ export class Session {
       this.versions.delete(id);
     }
 
-    this.doc.commit({ message: METADATA, origin: METADATA });
+    commitMetadata(this.doc);
   }
 
   private offset(cursor: Uint8Array): number | undefined {
@@ -361,6 +373,8 @@ export class Session {
   }
 
   select(anchor: number, head: number): void {
+    this.range = { anchor, head };
+
     const cursors = {
       anchor: this.text.getCursor(anchor)?.encode(),
       head: this.text.getCursor(head)?.encode(),
@@ -369,6 +383,20 @@ export class Session {
     this.selection = cursors.anchor && cursors.head ? cursors : {};
 
     this.publish();
+  }
+
+  private send(update: Uint8Array): void {
+    if (this.snapshot.status === RoomJoinStatus.Joined) {
+      try {
+        this.client.sendExternalUpdates(
+          this.adaptors[0].crdtType,
+          this.documentId,
+          [update]
+        );
+      } catch (error) {
+        console.warn(error);
+      }
+    }
   }
 
   setPerson(person: Person): void {
@@ -391,23 +419,7 @@ export class Session {
     if (this.signed !== this.person) {
       this.signed = this.person;
       this.signatures.set(this.doc.peerIdStr, { ...this.person });
-      this.doc.commit({ message: METADATA, origin: METADATA });
-    }
-  }
-
-  readonly subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener);
-
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
-
-  private update(snapshot: Partial<Snapshot>): void {
-    this.snapshot = { ...this.snapshot, ...snapshot };
-
-    for (const listener of this.listeners) {
-      listener();
+      commitMetadata(this.doc);
     }
   }
 }

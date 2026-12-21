@@ -16,7 +16,7 @@ test.each([
     extensions: markdown({ base: markdownLanguage }),
   });
 
-  forceParsing(view);
+  forceParsing(view, doc.length, 4000);
 
   expect(linkAt(view.state, 2)).toBe(expected);
 });

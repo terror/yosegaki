@@ -1,3 +1,4 @@
+import { METADATA } from '@/lib/metadata';
 import { parsePerson, type Person } from '@/lib/person';
 import {
   type Change,
@@ -8,8 +9,6 @@ import {
 } from 'loro-crdt';
 
 const MOMENT_SECONDS = 600;
-
-export const METADATA = 'metadata';
 
 export type Author = {
   color?: Person['color'];

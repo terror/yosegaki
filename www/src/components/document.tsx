@@ -1,9 +1,11 @@
 import { Avatars } from '@/components/avatars';
+import { DraftBar } from '@/components/draft-bar';
 import { Editor } from '@/components/editor';
 import { Mark } from '@/components/mark';
 import { NameDialog } from '@/components/name-dialog';
 import { Palette } from '@/components/palette';
 import { Past } from '@/components/past';
+import { ReviewPanel } from '@/components/review-panel';
 import { Button } from '@/components/ui/button';
 import { type CopyState, useCopyLink } from '@/hooks/use-copy-link';
 import { useVisualViewport } from '@/hooks/use-visual-viewport';
@@ -12,11 +14,13 @@ import { hasCommandModifier, paletteShortcut } from '@/lib/links';
 import { savePerson } from '@/lib/person';
 import { loadRecents, saveRecent } from '@/lib/recents';
 import type { Session, Snapshot } from '@/lib/session';
+import { cn } from '@/lib/utils';
 import {
   CheckIcon,
   HistoryIcon,
   LinkIcon,
   MenuIcon,
+  MessageSquareIcon,
   SearchIcon,
 } from 'lucide-react';
 import { use, useEffect, useState, useSyncExternalStore } from 'react';
@@ -63,6 +67,15 @@ export default function Document({
 
   const { following, participants, ready, title, versions } = snapshot;
 
+  const { review } = session;
+
+  const reviewSnapshot = useSyncExternalStore(
+    review.subscribe,
+    review.getSnapshot
+  );
+
+  const { comments, composing, draft, open, suggestions } = reviewSnapshot;
+
   const { copy, state: copyState } = useCopyLink();
 
   const [dialog, setDialog] = useState<'name' | 'palette'>();
@@ -76,6 +89,8 @@ export default function Document({
       if (event.key === 'Escape' && !dialog) {
         if (past) {
           setPast(false);
+        } else if (composing) {
+          review.cancel();
         } else {
           session.follow(undefined);
         }
@@ -98,13 +113,18 @@ export default function Document({
     return () => {
       window.removeEventListener('keydown', listener, { capture: true });
     };
-  }, [dialog, past, session]);
+  }, [composing, dialog, past, review, session]);
 
   useEffect(() => {
     if (title) {
       saveRecent({ id: session.documentId, title });
     }
   }, [session, title]);
+
+  const pending =
+    suggestions.length > 0 || comments.some(({ resolved }) => !resolved);
+
+  const reviewing = !draft && (open ?? pending);
 
   const followed = participants.find(({ peer }) => peer === following);
 
@@ -148,6 +168,7 @@ export default function Document({
         <h1 className='truncate font-medium'>{name}</h1>
         <output className='truncate text-caption text-muted-foreground'>
           {describeStatus(snapshot) ||
+            (draft && 'Suggesting. Others see this when you send it.') ||
             (followed && `Following ${followed.name}`)}
         </output>
         <div className='ml-auto flex shrink-0 items-center gap-1 sm:gap-2'>
@@ -157,10 +178,29 @@ export default function Document({
             onRename={rename}
             participants={participants}
           />
+          {!draft && (
+            <Button
+              aria-label='Comments and suggestions'
+              aria-pressed={reviewing}
+              className='relative max-sm:size-11'
+              disabled={!ready}
+              onClick={() => {
+                review.setOpen(!reviewing);
+              }}
+              size='icon'
+              title='Comments and suggestions'
+              variant='ghost'
+            >
+              <MessageSquareIcon strokeWidth={1.75} />
+              {pending && (
+                <span className='absolute top-1.5 right-1.5 size-1.5 rounded-full bg-foreground max-sm:top-3 max-sm:right-3' />
+              )}
+            </Button>
+          )}
           <Button
             aria-label='History'
             className='max-sm:hidden'
-            disabled={!ready}
+            disabled={!ready || draft !== undefined}
             onClick={showHistory}
             size='icon'
             title='History'
@@ -178,7 +218,11 @@ export default function Document({
           >
             <SearchIcon strokeWidth={1.75} />
           </Button>
-          <Button className='max-sm:hidden' onClick={() => void copy()}>
+          <Button
+            className='max-sm:hidden'
+            onClick={() => void copy()}
+            variant={composing || draft ? 'outline' : 'default'}
+          >
             {COPY_LABELS[copyState]}
           </Button>
           <Button
@@ -197,7 +241,17 @@ export default function Document({
         </div>
       </header>
       <main className='flex min-h-0 flex-1 flex-col' inert={past}>
-        {ready && <Editor session={session} />}
+        <div className='relative flex min-h-0 flex-1'>
+          {ready && <Editor draft={draft} session={session} />}
+          {ready && reviewing && (
+            <ReviewPanel
+              className={cn(open === undefined && 'max-md:hidden')}
+              review={review}
+              snapshot={reviewSnapshot}
+            />
+          )}
+        </div>
+        {draft && <DraftBar draft={draft} review={review} />}
       </main>
       {past && ready && (
         <Past
@@ -211,6 +265,13 @@ export default function Document({
       )}
       <Palette
         following={following}
+        onComment={
+          draft || !title
+            ? undefined
+            : () => {
+                session.compose();
+              }
+        }
         onCopyLink={() => void copy()}
         onFollow={follow}
         onOpenChange={(open) => {
@@ -221,6 +282,13 @@ export default function Document({
         }}
         onRename={rename}
         onShowHistory={showHistory}
+        onSuggest={
+          draft || !ready
+            ? undefined
+            : () => {
+                review.suggest();
+              }
+        }
         open={dialog === 'palette'}
         participants={participants}
         recents={

@@ -13,6 +13,7 @@ import {
   ItalicIcon,
   ListChecksIcon,
   ListIcon,
+  MessageSquareIcon,
 } from 'lucide-react';
 
 const ITEMS = [
@@ -23,7 +24,13 @@ const ITEMS = [
   { command: toggleChecklist, icon: ListChecksIcon, label: 'Checklist' },
 ];
 
-export function Toolbar({ onRun }: { onRun: (command: Command) => void }) {
+export function Toolbar({
+  onComment,
+  onRun,
+}: {
+  onComment: (() => void) | undefined;
+  onRun: (command: Command) => void;
+}) {
   return (
     <div
       aria-label='Formatting'
@@ -47,6 +54,17 @@ export function Toolbar({ onRun }: { onRun: (command: Command) => void }) {
           <Icon strokeWidth={1.75} />
         </Button>
       ))}
+      {onComment && (
+        <Button
+          aria-label='Comment'
+          className='size-11'
+          onClick={onComment}
+          size='icon'
+          variant='ghost'
+        >
+          <MessageSquareIcon strokeWidth={1.75} />
+        </Button>
+      )}
     </div>
   );
 }

@@ -1,20 +1,14 @@
-import { appearance } from '@/lib/appearance';
-import { applyTransaction, deltaToChanges } from '@/lib/changes';
 import { cursors, setCursors } from '@/lib/cursors';
-import { toggleBold, toggleItalic } from '@/lib/format';
+import { type Mark, marks, proposedMarks, setMarks } from '@/lib/marks';
+import { selectionMenu } from '@/lib/selection-menu';
 import type { Session } from '@/lib/session';
-import { defaultKeymap } from '@codemirror/commands';
-import { Annotation, EditorState, type Text } from '@codemirror/state';
-import { EditorView, keymap, placeholder } from '@codemirror/view';
-import type { LoroEventBatch } from 'loro-crdt';
+import { createTextView, synced } from '@/lib/text-view';
+import type { Text } from '@codemirror/state';
+import { EditorView, keymap } from '@codemirror/view';
 
 const TITLE_LINES = 20;
 
-const EDITOR = 'editor';
-
-const FOLLOW_MARGIN = 96;
-
-const synced = Annotation.define<boolean>();
+const SCROLL_MARGIN = 96;
 
 function documentTitle(doc: Text): string {
   for (const line of doc.iterLines(1, Math.min(doc.lines, TITLE_LINES) + 1)) {
@@ -28,17 +22,47 @@ function documentTitle(doc: Text): string {
   return '';
 }
 
-export function createEditor(parent: HTMLElement, session: Session) {
-  const { doc, presence, text, undoManager } = session;
+function reviewMarks({ review }: Session): Mark[] {
+  const { comments, composing, suggestions } = review.getSnapshot();
 
-  const undo = () => {
-    undoManager.undo();
+  const self = review.author();
+
+  return [
+    ...comments
+      .filter(({ resolved }) => !resolved)
+      .map(({ author, from, id, to }) => ({
+        author,
+        from,
+        id,
+        kind: 'comment' as const,
+        to,
+      })),
+    ...(composing
+      ? [
+          {
+            author: self,
+            from: composing.from,
+            kind: 'comment' as const,
+            to: composing.to,
+          },
+        ]
+      : []),
+    ...suggestions.flatMap(({ author, hunks, id }) =>
+      proposedMarks(hunks, author, id)
+    ),
+  ];
+}
+
+export function createEditor(parent: HTMLElement, session: Session) {
+  const { presence, review } = session;
+
+  const compose = () => {
+    session.compose();
     return true;
   };
 
-  const redo = () => {
-    undoManager.redo();
-    return true;
+  const suggest = () => {
+    review.suggest();
   };
 
   const unfollow = () => {
@@ -46,81 +70,9 @@ export function createEditor(parent: HTMLElement, session: Session) {
     return false;
   };
 
-  const view = new EditorView({
-    parent,
-    state: EditorState.create({
-      doc: text.toString(),
-      extensions: [
-        EditorView.clipboardInputFilter.of((text) =>
-          text.replaceAll(/\r\n?/g, '\n')
-        ),
-        EditorView.contentAttributes.of({ 'aria-label': 'Document' }),
-        EditorView.domEventHandlers({
-          beforeinput(event) {
-            const command = { historyRedo: redo, historyUndo: undo }[
-              event.inputType
-            ];
-
-            if (!command) {
-              return false;
-            }
-
-            event.preventDefault();
-
-            return command();
-          },
-        }),
-        EditorView.domEventHandlers({
-          mousedown: unfollow,
-          touchmove: unfollow,
-          wheel: unfollow,
-        }),
-        EditorView.updateListener.of((update) => {
-          const local = update.transactions.filter(
-            (transaction) => !transaction.annotation(synced)
-          );
-
-          for (const transaction of local) {
-            if (transaction.docChanged || transaction.isUserEvent('select')) {
-              unfollow();
-            }
-
-            if (transaction.docChanged) {
-              applyTransaction(text, transaction);
-              doc.commit({ origin: EDITOR });
-              session.sign();
-            }
-          }
-
-          if (update.docChanged) {
-            session.setTitle(documentTitle(update.state.doc));
-          }
-
-          if (
-            update.selectionSet ||
-            local.some(({ docChanged }) => docChanged)
-          ) {
-            const { anchor, head } = update.state.selection.main;
-            session.select(anchor, head);
-          }
-        }),
-        appearance,
-        cursors,
-        keymap.of([
-          { key: 'Mod-z', preventDefault: true, run: undo, shift: redo },
-          { key: 'Mod-y', preventDefault: true, run: redo },
-          { key: 'Mod-b', preventDefault: true, run: toggleBold },
-          { key: 'Mod-i', preventDefault: true, run: toggleItalic },
-          ...defaultKeymap,
-        ]),
-        placeholder('Start writing'),
-      ],
-    }),
-  });
-
   let { following } = session.getSnapshot();
 
-  const cursorEffects = (y: 'center' | 'nearest') => {
+  const cursorEffects = (y: 'center' | 'nearest' = 'nearest') => {
     const cursors = session.cursors();
 
     const followed = cursors.find(({ peer }) => peer === following);
@@ -131,51 +83,103 @@ export function createEditor(parent: HTMLElement, session: Session) {
         ? [
             EditorView.scrollIntoView(followed.head, {
               y,
-              yMargin: FOLLOW_MARGIN,
+              yMargin: SCROLL_MARGIN,
             }),
           ]
         : []),
     ];
   };
 
-  const applyEvent = ({ by, events, origin }: LoroEventBatch) => {
-    const restored = by === 'local';
+  const { destroy, view } = createTextView(parent, session, {
+    effects: cursorEffects,
+    extensions: [
+      EditorView.contentAttributes.of({ 'aria-label': 'Document' }),
+      EditorView.domEventHandlers({
+        click({ target }) {
+          const mark =
+            target instanceof Element
+              ? target.closest<HTMLElement>('[data-mark]')
+              : null;
 
-    if (restored && origin === EDITOR) {
-      return;
-    }
+          review.activate(mark?.dataset.mark);
+        },
+        mousedown: unfollow,
+        touchmove: unfollow,
+        wheel: unfollow,
+      }),
+      EditorView.updateListener.of((update) => {
+        const local = update.transactions.filter(
+          (transaction) => !transaction.annotation(synced)
+        );
 
-    if (restored) {
-      unfollow();
-    }
+        const edited = local.some(({ docChanged }) => docChanged);
 
-    for (const { diff } of events) {
-      if (diff.type === 'text') {
-        const changes = view.state.changes(deltaToChanges(diff.diff));
+        if (
+          edited ||
+          local.some((transaction) => transaction.isUserEvent('select'))
+        ) {
+          unfollow();
+        }
 
-        let end = 0;
+        if (edited) {
+          session.sign();
+        }
 
-        changes.iterChangedRanges((_fromA, _toA, _fromB, toB) => {
-          end = toB;
-        });
+        if (update.docChanged) {
+          session.setTitle(documentTitle(update.state.doc));
+        }
 
-        view.dispatch({
-          annotations: synced.of(true),
-          changes,
-          effects: cursorEffects('nearest'),
-          ...(restored && { scrollIntoView: true, selection: { anchor: end } }),
-        });
-      }
-    }
+        if (update.selectionSet || edited) {
+          const { anchor, head } = update.state.selection.main;
+          session.select(anchor, head);
+        }
+      }),
+      cursors,
+      keymap.of([{ key: 'Mod-Alt-m', preventDefault: true, run: compose }]),
+      marks,
+      selectionMenu([
+        { label: 'Comment', run: compose },
+        { label: 'Suggest an edit', run: suggest },
+      ]),
+    ],
+    onRestore: unfollow,
+  });
+
+  let { active } = review.getSnapshot();
+
+  const showMarks = () => {
+    const { active: next } = review.getSnapshot();
+
+    const value = reviewMarks(session);
+
+    const target =
+      next !== active &&
+      value.find(({ id }) => id !== undefined && id === next);
+
+    active = next;
+
+    view.dispatch({
+      effects: [
+        setMarks.of({ active, marks: value }),
+        ...(target
+          ? [
+              EditorView.scrollIntoView(
+                Math.min(target.from, view.state.doc.length),
+                { yMargin: SCROLL_MARGIN }
+              ),
+            ]
+          : []),
+      ],
+    });
   };
 
   const unsubscribers = [
-    text.subscribe(applyEvent),
     presence.subscribe(({ by }) => {
       if (by !== 'local') {
-        view.dispatch({ effects: cursorEffects('nearest') });
+        view.dispatch({ effects: cursorEffects() });
       }
     }),
+    review.subscribe(showMarks),
     session.subscribe(() => {
       const { following: next } = session.getSnapshot();
 
@@ -195,13 +199,15 @@ export function createEditor(parent: HTMLElement, session: Session) {
 
   view.dispatch({ effects: setCursors.of(session.cursors()) });
 
+  showMarks();
+
   return {
     destroy() {
       for (const unsubscribe of unsubscribers) {
         unsubscribe();
       }
 
-      view.destroy();
+      destroy();
     },
     view,
   };
