@@ -30,15 +30,15 @@ const theme = EditorView.theme({
   '.cm-content': {
     caretColor: 'var(--foreground)',
     margin: '0 auto',
-    maxWidth: '680px',
+    maxWidth: 'calc(680px * var(--editor-scale))',
     padding: 'var(--editor-padding)',
   },
   '.cm-line': { padding: '0' },
   '.cm-placeholder': { color: 'var(--muted-foreground)' },
   '.cm-scroller': {
-    fontFamily: 'var(--font-sans)',
-    fontSize: 'var(--text-body)',
-    lineHeight: 'var(--text-body--line-height)',
+    fontFamily: 'var(--editor-font)',
+    fontSize: 'calc(var(--text-body) * var(--editor-scale))',
+    lineHeight: 'calc(var(--text-body--line-height) * var(--editor-scale))',
   },
 });
 

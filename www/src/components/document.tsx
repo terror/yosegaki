@@ -498,6 +498,9 @@ export default function Document({
           onOpenChange={(open) => {
             onDialogChange(open ? 'palette' : undefined);
           }}
+          onSettings={() => {
+            onDialogChange('settings');
+          }}
           open={dialog === 'palette'}
         />
       </div>
@@ -680,6 +683,9 @@ export default function Document({
           onDialogChange(open ? 'palette' : undefined);
         }}
         onRename={viewing ? undefined : rename}
+        onSettings={() => {
+          onDialogChange('settings');
+        }}
         open={dialog === 'palette'}
       />
       {confirmation && (

@@ -1,6 +1,7 @@
 import { newDocumentId } from '@/lib/document-id';
 import { History } from '@/lib/history';
 import { Session } from '@/lib/session';
+import { settings } from '@/lib/settings';
 import { waitFor } from '@testing-library/react';
 import { expect, setSystemTime, spyOn, test } from 'bun:test';
 import { EphemeralStore } from 'loro-crdt';
@@ -182,6 +183,14 @@ test('people greet each other', async () => {
   session.dismiss();
 
   expect(session.getSnapshot().greeting).toBeUndefined();
+
+  settings.change({ waves: false });
+
+  await wave('baz');
+
+  expect(session.getSnapshot().greeting).toBeUndefined();
+
+  settings.change({ waves: true });
 
   session.destroy();
 });

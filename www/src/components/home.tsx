@@ -245,6 +245,9 @@ export function Home({
         onRename={() => {
           onDialogChange('name');
         }}
+        onSettings={() => {
+          onDialogChange('settings');
+        }}
         open={dialog === 'palette'}
       />
       <NameDialog

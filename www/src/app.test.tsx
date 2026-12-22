@@ -3,7 +3,9 @@ import { Navigation } from '@/lib/navigation';
 import { loadPerson } from '@/lib/person';
 import { recents } from '@/lib/recents';
 import { Session } from '@/lib/session';
+import { parsePreferences, settings } from '@/lib/settings';
 import { readStorage } from '@/lib/storage';
+import { chosenTheme, setTheme } from '@/lib/theme';
 import {
   act,
   cleanup,
@@ -16,6 +18,10 @@ import {
 import { afterEach, expect, spyOn, test } from 'bun:test';
 
 afterEach(cleanup);
+
+function spellcheck() {
+  return screen.getByLabelText('Document').getAttribute('spellcheck');
+}
 
 test('documents can be started, found, and reopened', async () => {
   recents.save({ editedAt: Date.now(), id: 'foo', title: 'foo' });
@@ -91,6 +97,46 @@ test('documents can be started, found, and reopened', async () => {
 
   expect(session?.text.toString()).toBe('# bob\n\n');
   expect(screen.getByRole('heading', { name: 'bob' }).tagName).toBe('H1');
+
+  fireEvent.keyDown(window, { ctrlKey: true, key: ',' });
+
+  const dialog = within(
+    await screen.findByRole('dialog', { name: 'Settings' })
+  );
+
+  expect(spellcheck()).toBe('true');
+
+  fireEvent.click(dialog.getByRole('switch', { name: 'Check spelling' }));
+
+  expect(spellcheck()).toBe('false');
+
+  fireEvent.click(dialog.getByRole('switch', { name: 'Waves' }));
+  fireEvent.click(dialog.getByRole('radio', { name: 'dark' }));
+  fireEvent.click(dialog.getByRole('radio', { name: 'large' }));
+  fireEvent.click(dialog.getByRole('radio', { name: 'serif' }));
+  fireEvent.click(dialog.getByRole('radio', { name: 'less' }));
+
+  expect(chosenTheme()).toBe('dark');
+  expect(settings.getSnapshot()).toEqual({
+    spelling: false,
+    still: true,
+    textSize: 'large',
+    typeface: 'serif',
+    waves: false,
+  });
+
+  setTheme(undefined);
+  settings.change(parsePreferences(undefined));
+
+  fireEvent.click(dialog.getByRole('button', { name: 'Change' }));
+
+  await screen.findByRole('dialog', { name: 'This is you' });
+
+  fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Escape' });
+
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 
   const sidebar = within(screen.getByRole('navigation', { name: 'Documents' }));
 

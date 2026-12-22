@@ -44,7 +44,9 @@
   --card: var(--popover);
   --card-foreground: var(--foreground);
   --destructive: light-dark(#b42318, #ff9a8b);
+  --editor-font: var(--font-sans);
   --editor-padding: 28px 20px 40px;
+  --editor-scale: 1;
   --editor-title: 1.75rem;
   --foreground: light-dark(#0d0d0d, #ededed);
   --input: light-dark(#8a8a8a, #757575);
@@ -78,6 +80,22 @@
   --sidebar-border: var(--border);
   --sidebar-foreground: var(--foreground);
   --sidebar-ring: var(--ring);
+
+  &[data-text-size='small'] {
+    --editor-scale: 0.9;
+  }
+
+  &[data-text-size='large'] {
+    --editor-scale: 1.2;
+  }
+
+  &[data-typeface='serif'] {
+    --editor-font: ui-serif, Charter, 'Iowan Old Style', Georgia, serif;
+  }
+
+  &[data-typeface='mono'] {
+    --editor-font: var(--font-mono);
+  }
 
   @media (width >= 40rem) {
     --editor-padding: 56px 24px 96px;

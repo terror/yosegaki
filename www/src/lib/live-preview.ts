@@ -1,4 +1,5 @@
 import { ownImage } from '@/lib/images';
+import { still } from '@/lib/still';
 import { syntaxTree } from '@codemirror/language';
 import {
   type EditorState,
@@ -480,19 +481,19 @@ const theme = EditorView.baseTheme({
     borderRadius: '0 0 var(--radius-md) var(--radius-md)',
   },
   '.cm-heading-1': {
-    fontSize: 'var(--editor-title)',
+    fontSize: 'calc(var(--editor-title) * var(--editor-scale))',
     letterSpacing: 'var(--text-title--letter-spacing)',
     lineHeight: '1.25',
   },
   '.cm-heading-2': {
     '&.cm-line': { paddingTop: '8px' },
-    fontSize: 'var(--text-heading)',
+    fontSize: 'calc(var(--text-heading) * var(--editor-scale))',
     letterSpacing: 'var(--text-heading--letter-spacing)',
-    lineHeight: 'var(--text-heading--line-height)',
+    lineHeight: 'calc(var(--text-heading--line-height) * var(--editor-scale))',
   },
   '.cm-heading-3': {
     '&.cm-line': { paddingTop: '4px' },
-    fontSize: '1.1875rem',
+    fontSize: 'calc(1.1875rem * var(--editor-scale))',
   },
   '.cm-image': {
     borderRadius: 'var(--radius-md)',
@@ -535,13 +536,13 @@ const theme = EditorView.baseTheme({
     fontFamily: 'var(--font-mono)',
     fontSize: '0.875em',
   },
-  '@media (prefers-reduced-motion: reduce)': {
+  ...still({
     '.cm-checkbox': {
       '&:active': { scale: '1' },
       '&::after': { transition: 'none' },
       transition: 'none',
     },
-  },
+  }),
 });
 
 export const livePreview: Extension = [plugin, theme];

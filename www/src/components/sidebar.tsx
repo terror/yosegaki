@@ -8,7 +8,12 @@ import type { People } from '@/lib/people';
 import type { Recent } from '@/lib/recents';
 import { paletteShortcut } from '@/lib/shortcuts';
 import { cn } from '@/lib/utils';
-import { PanelLeftIcon, PlusIcon, SearchIcon } from 'lucide-react';
+import {
+  PanelLeftIcon,
+  PlusIcon,
+  SearchIcon,
+  SettingsIcon,
+} from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 
@@ -23,6 +28,7 @@ export function Sidebar({
   onHide,
   onOpen,
   onSearch,
+  onSettings,
   people,
   width,
 }: {
@@ -33,6 +39,7 @@ export function Sidebar({
   onHide: () => void;
   onOpen: (documentId: string | undefined) => void;
   onSearch: () => void;
+  onSettings: () => void;
   people: People;
   width?: number;
 }) {
@@ -117,6 +124,14 @@ export function Sidebar({
           </m.ul>
         </div>
       )}
+      <button
+        className={cn(ITEM, 'mt-auto shrink-0')}
+        onClick={onSettings}
+        type='button'
+      >
+        <SettingsIcon className='size-4' strokeWidth={1.75} />
+        Settings
+      </button>
     </nav>
   );
 }

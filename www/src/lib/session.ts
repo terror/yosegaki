@@ -5,6 +5,7 @@ import { isGone } from '@/lib/documents';
 import { CHANGE_MERGE_SECONDS, commitMetadata, METADATA } from '@/lib/metadata';
 import { type Person, parsePerson } from '@/lib/person';
 import { Review } from '@/lib/review';
+import { settings } from '@/lib/settings';
 import { readStorage, writeStorage } from '@/lib/storage';
 import { Store } from '@/lib/store';
 import { parseVersion, type Version } from '@/lib/versions';
@@ -535,7 +536,11 @@ export class Session extends Store<Snapshot> {
       if (wave?.to === this.doc.peerIdStr) {
         const stage = this.waves.receive(peer, wave.id);
 
-        if (stage && !this.snapshot.alone) {
+        if (
+          stage &&
+          !this.snapshot.alone &&
+          (stage === 'met' || settings.getSnapshot().waves)
+        ) {
           this.update({ greeting: { id: wave.id, peer, stage } });
         }
       }

@@ -1,22 +1,29 @@
 import { hasCommandModifier } from '@/lib/shortcuts';
 import { useEffect, useState } from 'react';
 
-export type Dialog = 'name' | 'palette';
+export type Dialog = 'name' | 'palette' | 'settings';
+
+const SHORTCUTS: Record<string, Dialog | undefined> = {
+  ',': 'settings',
+  k: 'palette',
+};
 
 export function useDialog() {
   const [dialog, setDialog] = useState<Dialog>();
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
+      const next = SHORTCUTS[event.key.toLowerCase()];
+
       if (
-        event.key.toLowerCase() === 'k' &&
+        next &&
         hasCommandModifier(event) &&
         !event.altKey &&
         !event.shiftKey
       ) {
         event.preventDefault();
 
-        setDialog((dialog) => (dialog === 'palette' ? undefined : 'palette'));
+        setDialog((dialog) => (dialog === next ? undefined : next));
       }
     };
 

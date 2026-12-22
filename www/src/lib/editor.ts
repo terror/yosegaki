@@ -3,6 +3,7 @@ import { imageUpload } from '@/lib/image-upload';
 import { type Mark, marks, proposedMarks, setMarks } from '@/lib/marks';
 import { selectionMenu } from '@/lib/selection-menu';
 import type { Session } from '@/lib/session';
+import { spelling } from '@/lib/spelling';
 import { createTextView, synced } from '@/lib/text-view';
 import type { Text } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
@@ -97,6 +98,7 @@ export function createEditor(parent: HTMLElement, session: Session) {
   const { destroy, view } = createTextView(parent, session, {
     effects: cursorEffects,
     extensions: [
+      spelling,
       EditorView.contentAttributes.of({ 'aria-label': 'Document' }),
       EditorView.domEventHandlers({
         click({ target }) {

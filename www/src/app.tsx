@@ -3,6 +3,7 @@ import { Mark } from '@/components/mark';
 import { Motion } from '@/components/motion';
 import { ResizeHandle } from '@/components/resize-handle';
 import { Reveal } from '@/components/reveal';
+import { SettingsDialog } from '@/components/settings-dialog';
 import { Sidebar } from '@/components/sidebar';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -10,6 +11,7 @@ import { useDialog } from '@/hooks/use-dialog';
 import { usePeople } from '@/hooks/use-people';
 import { useRecents } from '@/hooks/use-recents';
 import { useVisualViewport } from '@/hooks/use-visual-viewport';
+import { isViewOnly } from '@/lib/document-id';
 import type { Navigation } from '@/lib/navigation';
 import { sidebarWidth } from '@/lib/sidebar-width';
 import { readStorage, writeStorage } from '@/lib/storage';
@@ -90,6 +92,10 @@ export default function App({ navigation }: { navigation: Navigation }) {
       setSheet(false);
       setDialog('palette');
     },
+    onSettings: () => {
+      setSheet(false);
+      setDialog('settings');
+    },
     people,
   };
 
@@ -155,6 +161,19 @@ export default function App({ navigation }: { navigation: Navigation }) {
             />
           </SheetContent>
         </Sheet>
+        <SettingsDialog
+          onOpenChange={(open) => {
+            setDialog(open ? 'settings' : undefined);
+          }}
+          onRename={
+            documentId !== undefined && isViewOnly(documentId)
+              ? undefined
+              : () => {
+                  setDialog('name');
+                }
+          }
+          open={dialog === 'settings'}
+        />
         {session ? (
           <Suspense fallback={<Loading />}>
             <Document {...view} key={documentId} session={session} />

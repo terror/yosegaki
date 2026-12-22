@@ -18,6 +18,7 @@ import {
   MonitorIcon,
   MoonIcon,
   PlusIcon,
+  SettingsIcon,
   SunIcon,
   UserIcon,
 } from 'lucide-react';
@@ -37,6 +38,7 @@ export function Palette({
   onOpen,
   onOpenChange,
   onRename,
+  onSettings,
   open,
 }: {
   actions: Action[];
@@ -46,6 +48,7 @@ export function Palette({
   onOpen: (documentId: string | undefined) => void;
   onOpenChange: (open: boolean) => void;
   onRename?: () => void;
+  onSettings: () => void;
   open: boolean;
 }) {
   const recents = useRecents();
@@ -98,6 +101,12 @@ export function Palette({
   ];
 
   const settings: Action[] = [
+    {
+      icon: SettingsIcon,
+      key: 'settings',
+      label: 'Open settings',
+      run: onSettings,
+    },
     ...(onRename
       ? [
           {

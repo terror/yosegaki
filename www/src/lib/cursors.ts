@@ -1,5 +1,7 @@
 import { createAnimal } from '@/lib/animal';
 import type { RemoteCursor } from '@/lib/session';
+import { settings } from '@/lib/settings';
+import { still } from '@/lib/still';
 import { type Extension, StateEffect, StateField } from '@codemirror/state';
 import {
   Decoration,
@@ -272,6 +274,8 @@ class Carets implements PluginValue {
 
   private readonly dom = createElement('cm-carets');
 
+  private readonly listening = new AbortController();
+
   private readonly moved = new Set<string>();
 
   constructor(view: EditorView) {
@@ -279,10 +283,24 @@ class Carets implements PluginValue {
 
     view.scrollDOM.append(this.dom);
 
-    this.schedule(view);
+    const { signal } = this.listening;
+
+    const refresh = () => {
+      this.schedule(view);
+    };
+
+    signal.addEventListener('abort', settings.subscribe(refresh));
+
+    const settle = () => void document.fonts.ready.then(refresh);
+
+    document.fonts.addEventListener('loading', settle, { signal });
+
+    refresh();
+    settle();
   }
 
   destroy(): void {
+    this.listening.abort();
     this.dom.remove();
   }
 
@@ -458,12 +476,12 @@ const theme = EditorView.baseTheme({
     '0%, 85%': { opacity: '1', scale: '1' },
     '100%': { opacity: '0', scale: '1' },
   },
-  '@media (prefers-reduced-motion: reduce)': {
+  ...still({
     '.cm-caret': { transition: 'none !important' },
     '.cm-caret-figure': { transition: 'none' },
     '.cm-caret-landing .a-open': { animation: 'none' },
     '.cm-caret-landing .cm-caret-figure .animal': { animation: 'none' },
-  },
+  }),
 });
 
 export const cursors: Extension = [field, ViewPlugin.fromClass(Carets), theme];

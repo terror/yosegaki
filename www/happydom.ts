@@ -6,6 +6,10 @@ GlobalRegistrator.register({
   url: 'http://localhost',
 });
 
+Object.assign(document, {
+  fonts: Object.assign(new EventTarget(), { ready: Promise.resolve() }),
+});
+
 const { MotionGlobalConfig } = await import('motion/react');
 
 MotionGlobalConfig.skipAnimations = true;
