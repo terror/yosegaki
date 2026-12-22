@@ -12,6 +12,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { setTheme } from '@/lib/theme';
 import {
   FileTextIcon,
+  FileUpIcon,
   HomeIcon,
   type LucideIcon,
   MonitorIcon,
@@ -32,6 +33,7 @@ export function Palette({
   actions,
   documentId,
   onCreate,
+  onImport,
   onOpen,
   onOpenChange,
   onRename,
@@ -40,6 +42,7 @@ export function Palette({
   actions: Action[];
   documentId: string | undefined;
   onCreate: () => void;
+  onImport?: () => void;
   onOpen: (documentId: string | undefined) => void;
   onOpenChange: (open: boolean) => void;
   onRename: () => void;
@@ -60,6 +63,16 @@ export function Palette({
         onCreate();
       },
     },
+    ...(onImport
+      ? [
+          {
+            icon: FileUpIcon,
+            key: 'import',
+            label: 'Open a Markdown file',
+            run: onImport,
+          },
+        ]
+      : []),
     ...(documentId === undefined
       ? []
       : [

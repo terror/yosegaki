@@ -1,6 +1,7 @@
 import Document from '@/components/document';
 import { useDialog } from '@/hooks/use-dialog';
 import { newDocumentId } from '@/lib/document-id';
+import { toPage } from '@/lib/export';
 import { Session } from '@/lib/session';
 import {
   act,
@@ -11,7 +12,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { EphemeralStore } from 'loro-crdt';
 
 afterEach(cleanup);
@@ -247,4 +248,51 @@ test('comments and suggestions', async () => {
   await waitFor(() => {
     expect(suggestion.isConnected).toBe(false);
   });
+});
+
+test('documents can be downloaded', async () => {
+  const session = new Session(
+    newDocumentId(),
+    { color: 'blue', name: 'foo' },
+    'ws://127.0.0.1:1',
+    '# foo'
+  );
+
+  await act(async () => {
+    render(<Harness session={Promise.resolve(session)} />);
+    await Promise.resolve();
+  });
+
+  await screen.findByLabelText('Document');
+
+  const blobs: Blob[] = [];
+
+  const create = spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+    blobs.push(blob as Blob);
+    return 'blob:foo';
+  });
+
+  const names: string[] = [];
+
+  const click = spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(
+    function (this: HTMLAnchorElement) {
+      names.push(this.download);
+    }
+  );
+
+  for (const name of ['Download as Markdown', 'Download as a web page']) {
+    fireEvent.keyDown(window, { ctrlKey: true, key: 'k' });
+    fireEvent.click(await screen.findByRole('option', { name }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('option', { name })).toBeNull();
+    });
+  }
+
+  expect(names).toEqual(['foo.md', 'foo.html']);
+  expect(await blobs[0].text()).toBe('# foo');
+  expect(await blobs[1].text()).toBe(toPage('foo', '# foo'));
+
+  click.mockRestore();
+  create.mockRestore();
 });

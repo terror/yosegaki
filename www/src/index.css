@@ -182,4 +182,20 @@
   body {
     @apply bg-background text-ui text-foreground antialiased;
   }
+
+  @media print {
+    body {
+      background: none;
+
+      &:has(> [data-print]) > :not([data-print]) {
+        display: none;
+      }
+    }
+  }
+
+  @media screen {
+    [data-print] {
+      display: none;
+    }
+  }
 }

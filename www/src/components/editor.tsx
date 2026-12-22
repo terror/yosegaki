@@ -16,9 +16,11 @@ export function Editor({
 
   const editor = useRef<ReturnType<typeof createEditor>>(null);
 
-  const start = session.initial ? session.text.length : 0;
-
-  const position = useRef({ anchor: start, head: start, top: 0 });
+  const position = useRef({
+    anchor: session.cursor,
+    head: session.cursor,
+    top: 0,
+  });
 
   useEffect(() => {
     const current = draft

@@ -51,9 +51,9 @@ export default function App({ navigation }: { navigation: Navigation }) {
     writeStorage(SIDEBAR_KEY, hidden);
   };
 
-  const create = (initial?: string) => {
+  const create = (initial?: string, cursor?: number) => {
     setSheet(false);
-    navigation.create(initial);
+    navigation.create(initial, cursor);
   };
 
   const open = (documentId: string | undefined) => {

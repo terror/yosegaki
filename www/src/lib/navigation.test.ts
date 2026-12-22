@@ -18,12 +18,13 @@ function open(path: string) {
 
   const sessions: Session[] = [];
 
-  const navigation = new Navigation(async (documentId, initial) => {
+  const navigation = new Navigation(async (documentId, initial, cursor) => {
     const session = new Session(
       documentId,
       person,
       'ws://127.0.0.1:1',
-      initial
+      initial,
+      cursor
     );
 
     sessions.push(session);
@@ -64,7 +65,7 @@ test('opening another document closes the last one', async () => {
 
   navigation.create('baz');
 
-  expect(sessions[2].initial).toBe('baz');
+  expect(sessions[2].cursor).toBe(3);
   expect(location.pathname).toBe(`/d/${sessions[2].documentId}`);
 
   history.replaceState(null, '', '/');

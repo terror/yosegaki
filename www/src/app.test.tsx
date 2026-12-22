@@ -29,13 +29,14 @@ test('documents can be started, found, and reopened', async () => {
     )
   );
 
-  const navigation = new Navigation(async (documentId, initial) =>
+  const navigation = new Navigation(async (documentId, initial, cursor) =>
     Promise.resolve(
       new Session(
         documentId,
         { color: 'blue', name: 'baz' },
         'ws://127.0.0.1:1',
-        initial
+        initial,
+        cursor
       )
     )
   );
@@ -107,6 +108,31 @@ test('documents can be started, found, and reopened', async () => {
     screen.getByRole('heading', { hidden: true, name: 'What are we writing?' })
       .tagName
   ).toBe('H1');
+
+  const picker = screen.getByLabelText('Markdown file');
+
+  fireEvent.change(picker, {
+    target: { files: [new File([Uint8Array.of(0)], 'foo')] },
+  });
+
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'That file isn’t plain text.'
+  );
+
+  fireEvent.drop(window, {
+    dataTransfer: { files: [new File(['foo\r\nbar'], 'foo.md')] },
+  });
+
+  await waitFor(() => {
+    expect(navigation.getSnapshot().session).toBeDefined();
+  });
+
+  await screen.findByLabelText('Document');
+
+  const imported = await navigation.getSnapshot().session;
+
+  expect(imported?.text.toString()).toBe('foo\nbar');
+  expect(imported?.cursor).toBe(0);
 
   navigation.destroy();
   request.mockRestore();

@@ -14,7 +14,8 @@ export async function loadModules() {
 
 export async function openSession(
   documentId: string,
-  initial?: string
+  initial?: string,
+  cursor?: number
 ): Promise<Session> {
   const { Session } = await loadModules();
 
@@ -22,5 +23,5 @@ export async function openSession(
 
   url.protocol = url.protocol.replace('http', 'ws');
 
-  return new Session(documentId, loadPerson(), url.href, initial);
+  return new Session(documentId, loadPerson(), url.href, initial, cursor);
 }

@@ -15,7 +15,8 @@ export class Navigation extends Store<Route> {
   constructor(
     private readonly openSession: (
       documentId: string,
-      initial?: string
+      initial?: string,
+      cursor?: number
     ) => Promise<Session>
   ) {
     super({ documentId: undefined, session: undefined });
@@ -37,13 +38,13 @@ export class Navigation extends Store<Route> {
     }
   }
 
-  create(initial = ''): void {
+  create(initial = '', cursor = initial.length): void {
     if (this.leave()) {
       const documentId = newDocumentId();
 
       history.pushState(null, '', documentPath(documentId));
 
-      this.show(documentId, initial);
+      this.show(documentId, initial, cursor);
     }
   }
 
@@ -88,7 +89,11 @@ export class Navigation extends Store<Route> {
     }
   };
 
-  private show(documentId: string | undefined, initial?: string): void {
+  private show(
+    documentId: string | undefined,
+    initial?: string,
+    cursor?: number
+  ): void {
     const { session } = this.snapshot;
 
     this.update({
@@ -96,7 +101,7 @@ export class Navigation extends Store<Route> {
       session:
         documentId === undefined
           ? undefined
-          : this.openSession(documentId, initial),
+          : this.openSession(documentId, initial, cursor),
     });
 
     void this.close(session);

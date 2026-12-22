@@ -110,7 +110,8 @@ export class Session extends Store<Snapshot> {
     readonly documentId: string,
     private person: Person,
     url: string,
-    readonly initial?: string
+    private readonly initial?: string,
+    readonly cursor = 0
   ) {
     super({
       editedAt: 0,

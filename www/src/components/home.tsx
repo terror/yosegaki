@@ -5,11 +5,14 @@ import { NameDialog } from '@/components/name-dialog';
 import { Palette } from '@/components/palette';
 import { Button } from '@/components/ui/button';
 import type { Dialog } from '@/hooks/use-dialog';
+import { useFileDrop } from '@/hooks/use-file-drop';
 import { describeDay, describePresence } from '@/lib/describe';
+import { readMarkdown } from '@/lib/import';
 import type { People } from '@/lib/people';
 import { loadPerson, savePerson } from '@/lib/person';
 import type { Recent } from '@/lib/recents';
-import { ArrowUpIcon, FileTextIcon, LinkIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { ArrowUpIcon, FileTextIcon, FileUpIcon, LinkIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 const MAX_AVATARS = 3;
@@ -28,7 +31,7 @@ export function Home({
   dialog: Dialog | undefined;
   documents: Recent[];
   menu: ReactNode;
-  onCreate: (initial?: string) => void;
+  onCreate: (initial?: string, cursor?: number) => void;
   onDialogChange: (dialog: Dialog | undefined) => void;
   onOpen: (documentId: string | undefined) => void;
   people: People;
@@ -37,7 +40,27 @@ export function Home({
 
   const [person, setPerson] = useState(loadPerson);
 
+  const [error, setError] = useState('');
+
   const field = useRef<HTMLInputElement>(null);
+
+  const picker = useRef<HTMLInputElement>(null);
+
+  const importFile = async (file: File) => {
+    try {
+      onCreate(await readMarkdown(file), 0);
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : 'That file can’t be opened.'
+      );
+    }
+  };
+
+  const dragging = useFileDrop((file) => void importFile(file));
+
+  const pick = () => {
+    picker.current?.click();
+  };
 
   useEffect(() => {
     if (matchMedia('(pointer: fine)').matches) {
@@ -56,7 +79,10 @@ export function Home({
             <h1 className='text-center text-title'>What are we writing?</h1>
           </div>
           <form
-            className='flex flex-col gap-7 rounded-xl bg-popover pt-4 pr-3 pb-3 pl-4.5 shadow-popover'
+            className={cn(
+              'flex flex-col gap-7 rounded-xl bg-popover pt-4 pr-3 pb-3 pl-4.5 shadow-popover',
+              dragging && 'outline-2 outline-foreground'
+            )}
             onSubmit={(event) => {
               event.preventDefault();
 
@@ -78,7 +104,11 @@ export function Home({
               onChange={(event) => {
                 setLine(event.target.value);
               }}
-              placeholder='Start with a title or a first line'
+              placeholder={
+                dragging
+                  ? 'Drop a Markdown file to open it'
+                  : 'Start with a title or a first line'
+              }
               ref={field}
               value={line}
             />
@@ -90,6 +120,32 @@ export function Home({
               <span className='flex-1 text-caption text-muted-foreground'>
                 Anyone with the link can edit
               </span>
+              <input
+                accept='.md,.markdown,.txt,text/markdown,text/plain'
+                aria-label='Markdown file'
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+
+                  if (file) {
+                    void importFile(file);
+                  }
+
+                  event.target.value = '';
+                }}
+                ref={picker}
+                type='file'
+              />
+              <Button
+                aria-label='Open a Markdown file'
+                className='rounded-full pointer-coarse:size-11'
+                onClick={pick}
+                size='icon'
+                title='Open a Markdown file'
+                variant='ghost'
+              >
+                <FileUpIcon strokeWidth={1.75} />
+              </Button>
               <Button
                 aria-label='Create document'
                 className='rounded-full pointer-coarse:size-11'
@@ -100,6 +156,14 @@ export function Home({
               </Button>
             </div>
           </form>
+          {error && (
+            <p
+              className='-mt-4 px-2 text-caption text-destructive'
+              role='alert'
+            >
+              {error}
+            </p>
+          )}
           {documents.length > 0 && (
             <section aria-labelledby='recent' className='flex flex-col gap-0.5'>
               <h2
@@ -157,6 +221,7 @@ export function Home({
         actions={[]}
         documentId={undefined}
         onCreate={onCreate}
+        onImport={pick}
         onOpen={onOpen}
         onOpenChange={(open) => {
           onDialogChange(open ? 'palette' : undefined);

@@ -6,21 +6,33 @@ import { type Action, Palette } from '@/components/palette';
 import { Past } from '@/components/past';
 import { ReviewPanel } from '@/components/review-panel';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { type CopyState, useCopyLink } from '@/hooks/use-copy-link';
 import type { Dialog } from '@/hooks/use-dialog';
 import { useRecents } from '@/hooks/use-recents';
+import { download, fileName, toPage } from '@/lib/export';
 import { savePerson } from '@/lib/person';
+import { enablePrinting } from '@/lib/print';
 import { recents } from '@/lib/recents';
 import type { Session, Snapshot } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import {
   CheckIcon,
+  DownloadIcon,
   EyeIcon,
   EyeOffIcon,
+  FileCodeIcon,
   FilePenIcon,
+  FileTextIcon,
   HistoryIcon,
   LinkIcon,
   MessageSquareIcon,
+  PrinterIcon,
 } from 'lucide-react';
 import {
   type ReactNode,
@@ -131,6 +143,11 @@ export default function Document({
     }
   }, [editedAt, session, title]);
 
+  useEffect(
+    () => (ready ? enablePrinting(() => session.text.toString()) : undefined),
+    [ready, session]
+  );
+
   const pending =
     suggestions.length > 0 || comments.some(({ resolved }) => !resolved);
 
@@ -153,6 +170,41 @@ export default function Document({
   const showHistory = () => {
     setPast(true);
   };
+
+  const exports = [
+    {
+      icon: FileTextIcon,
+      key: 'markdown',
+      label: 'Download as Markdown',
+      run: () => {
+        download(
+          fileName(name, 'md'),
+          'text/markdown',
+          session.text.toString()
+        );
+      },
+    },
+    {
+      icon: FileCodeIcon,
+      key: 'html',
+      label: 'Download as a web page',
+      run: () => {
+        download(
+          fileName(name, 'html'),
+          'text/html',
+          toPage(name, session.text.toString())
+        );
+      },
+    },
+    {
+      icon: PrinterIcon,
+      key: 'print',
+      label: 'Print or save as PDF',
+      run: () => {
+        window.print();
+      },
+    },
+  ];
 
   const actions: Action[] = [
     ...participants
@@ -205,6 +257,7 @@ export default function Document({
       label: 'Copy link',
       run: () => void copy(),
     },
+    ...(ready ? exports : []),
   ];
 
   return (
@@ -258,6 +311,37 @@ export default function Document({
           >
             <HistoryIcon strokeWidth={1.75} />
           </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  aria-label='Download'
+                  className='max-sm:hidden'
+                  disabled={!ready}
+                  size='icon'
+                  title='Download'
+                  variant='ghost'
+                />
+              }
+            >
+              <DownloadIcon strokeWidth={1.75} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align='end'
+              className='w-56 shadow-popover ring-0'
+            >
+              {exports.map(({ icon: Icon, key, label, run }) => (
+                <DropdownMenuItem
+                  className='min-h-8 pointer-coarse:min-h-11'
+                  key={key}
+                  onClick={run}
+                >
+                  <Icon strokeWidth={1.75} />
+                  {label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button
             className='max-sm:hidden'
             onClick={() => void copy()}
