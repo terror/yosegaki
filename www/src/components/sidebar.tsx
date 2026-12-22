@@ -1,18 +1,19 @@
-import { Avatar } from '@/components/avatar';
 import { DocumentLink } from '@/components/document-link';
+import { Faces } from '@/components/faces';
 import { Mark } from '@/components/mark';
 import { Button } from '@/components/ui/button';
 import { describePresence } from '@/lib/describe';
+import { enter } from '@/lib/motion';
 import type { People } from '@/lib/people';
 import type { Recent } from '@/lib/recents';
 import { paletteShortcut } from '@/lib/shortcuts';
 import { cn } from '@/lib/utils';
 import { PanelLeftIcon, PlusIcon, SearchIcon } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import * as m from 'motion/react-m';
 
 const ITEM =
   'flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent pointer-coarse:min-h-11';
-
-const MAX_AVATARS = 3;
 
 export function Sidebar({
   className,
@@ -35,6 +36,8 @@ export function Sidebar({
   people: People;
   width?: number;
 }) {
+  const order = documents.map(({ id }) => id).join(' ');
+
   return (
     <nav
       aria-label='Documents'
@@ -82,36 +85,36 @@ export function Sidebar({
           <h2 className='px-2 py-1 text-caption text-muted-foreground'>
             Documents
           </h2>
-          <ul className='-m-0.5 flex min-h-0 flex-col gap-0.5 overflow-y-auto p-0.5'>
-            {documents.map(({ id, title }) => {
-              const present = people[id] ?? [];
+          <m.ul
+            className='relative -m-0.5 flex min-h-0 flex-col gap-0.5 overflow-y-auto p-0.5'
+            layoutScroll
+          >
+            <AnimatePresence initial={false} mode='popLayout'>
+              {documents.map(({ id, title }) => {
+                const present = people[id] ?? [];
 
-              return (
-                <li key={id}>
-                  <DocumentLink
-                    aria-current={id === documentId ? 'page' : undefined}
-                    className={ITEM}
-                    documentId={id}
-                    onOpen={onOpen}
-                    title={describePresence(present) || title}
+                return (
+                  <m.li
+                    {...enter}
+                    key={id}
+                    layout='position'
+                    layoutDependency={order}
                   >
-                    <span className='min-w-0 flex-1 truncate'>{title}</span>
-                    {present.length > 0 && (
-                      <span className='flex gap-0.5'>
-                        {present.slice(0, MAX_AVATARS).map((person) => (
-                          <Avatar
-                            {...person}
-                            className='size-5'
-                            key={`${person.color} ${person.name}`}
-                          />
-                        ))}
-                      </span>
-                    )}
-                  </DocumentLink>
-                </li>
-              );
-            })}
-          </ul>
+                    <DocumentLink
+                      aria-current={id === documentId ? 'page' : undefined}
+                      className={ITEM}
+                      documentId={id}
+                      onOpen={onOpen}
+                      title={describePresence(present) || title}
+                    >
+                      <span className='min-w-0 flex-1 truncate'>{title}</span>
+                      <Faces className='size-5' people={present} />
+                    </DocumentLink>
+                  </m.li>
+                );
+              })}
+            </AnimatePresence>
+          </m.ul>
         </div>
       )}
     </nav>

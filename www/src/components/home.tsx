@@ -1,6 +1,6 @@
 import { AnimalFigure } from '@/components/animal';
-import { Avatar } from '@/components/avatar';
 import { DocumentLink } from '@/components/document-link';
+import { Faces } from '@/components/faces';
 import { Mark } from '@/components/mark';
 import { NameDialog } from '@/components/name-dialog';
 import { Palette } from '@/components/palette';
@@ -18,8 +18,6 @@ import { ArrowUpIcon, FileUpIcon, LinkIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 const GAZE_LENGTH = 48;
-
-const MAX_AVATARS = 3;
 
 const MAX_DOCUMENTS = 8;
 
@@ -79,7 +77,7 @@ export function Home({
   }, []);
 
   return (
-    <div className='relative flex min-w-0 flex-1 flex-col'>
+    <div className='relative flex min-w-0 flex-1 appear flex-col'>
       <title>yosegaki</title>
       <div className='absolute top-1.5 left-2'>{menu}</div>
       <main className='flex min-h-0 flex-1 flex-col items-center overflow-y-auto'>
@@ -225,16 +223,7 @@ export function Home({
                               (editedAt > 0 &&
                                 `Edited ${describeDay(editedAt)}`)}
                           </span>
-                          {present.length > 0 && (
-                            <span className='flex gap-0.5'>
-                              {present.slice(0, MAX_AVATARS).map((person) => (
-                                <Avatar
-                                  {...person}
-                                  key={`${person.color} ${person.name}`}
-                                />
-                              ))}
-                            </span>
-                          )}
+                          <Faces people={present} />
                         </DocumentLink>
                       </li>
                     );

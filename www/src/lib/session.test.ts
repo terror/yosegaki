@@ -140,12 +140,14 @@ test('refused changes are reported', async () => {
   request.mockRestore();
 });
 
-test('people greet each other', () => {
+test('people greet each other', async () => {
   const session = new Session(newDocumentId(), person, 'ws://127.0.0.1:1');
 
   const store = new EphemeralStore();
 
-  const wave = (id: string) => {
+  const wave = async (id: string) => {
+    await Bun.sleep(2);
+
     store.set('0', {
       color: 'green',
       name: 'bar',
@@ -154,7 +156,7 @@ test('people greet each other', () => {
     session.presence.apply(store.encodeAll());
   };
 
-  wave('foo');
+  await wave('foo');
 
   expect(session.getSnapshot().greeting).toEqual({
     id: 'foo',
@@ -173,7 +175,7 @@ test('people greet each other', () => {
     wave: { id: session.getSnapshot().greeting?.id, to: '0' },
   });
 
-  wave('bar');
+  await wave('bar');
 
   expect(session.getSnapshot().greeting?.stage).toBe('met');
 

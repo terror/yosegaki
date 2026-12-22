@@ -16,6 +16,24 @@
   }
 }
 
+@custom-variant motion-reduce {
+  @media (prefers-reduced-motion: reduce) {
+    @slot;
+  }
+
+  &:where([data-motion='reduce'], [data-motion='reduce'] *) {
+    @slot;
+  }
+}
+
+@custom-variant motion-safe {
+  @media (prefers-reduced-motion: no-preference) {
+    &:not(:where([data-motion='reduce'], [data-motion='reduce'] *)) {
+      @slot;
+    }
+  }
+}
+
 :root {
   color-scheme: light dark;
 
@@ -321,6 +339,53 @@
   --text-flag--line-height: 1.125rem;
 }
 
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes surface {
+  from {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+
+@keyframes vanish {
+  to {
+    opacity: 0;
+  }
+}
+
+@utility appear {
+  animation: appear 200ms ease-out;
+}
+
+@utility surface {
+  &[data-open] {
+    animation: appear 300ms var(--ease-snappy);
+
+    @variant motion-safe {
+      animation-name: surface;
+    }
+  }
+
+  &[data-closed] {
+    animation: vanish 120ms ease-out forwards;
+  }
+}
+
+@utility veil {
+  &[data-open] {
+    animation: appear 300ms ease-out;
+  }
+
+  &[data-closed] {
+    animation: vanish 120ms ease-out forwards;
+  }
+}
+
 @utility animal {
   overflow: visible;
   stroke-linecap: round;
@@ -407,7 +472,7 @@
     );
   }
 
-  @media (prefers-reduced-motion: no-preference) {
+  @variant motion-safe {
     & .a-eyes,
     & .a-face,
     & .a-nose {
@@ -466,7 +531,7 @@
     width: 60px;
   }
 
-  @media (prefers-reduced-motion: no-preference) {
+  @variant motion-safe {
     & [data-part='paw'] {
       transition: transform 450ms var(--ease-pop) 120ms;
 
@@ -532,7 +597,7 @@
     color 120ms,
     scale 450ms var(--ease-snappy);
 
-  @media (prefers-reduced-motion: no-preference) {
+  @variant motion-safe {
     &:active {
       scale: 0.96;
       transition-duration: 80ms;

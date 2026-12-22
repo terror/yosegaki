@@ -1,6 +1,8 @@
 import { Home } from '@/components/home';
 import { Mark } from '@/components/mark';
+import { Motion } from '@/components/motion';
 import { ResizeHandle } from '@/components/resize-handle';
+import { Reveal } from '@/components/reveal';
 import { Sidebar } from '@/components/sidebar';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -13,6 +15,7 @@ import { sidebarWidth } from '@/lib/sidebar-width';
 import { readStorage, writeStorage } from '@/lib/storage';
 import { cn } from '@/lib/utils';
 import { MenuIcon } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
 import { lazy, Suspense, useState, useSyncExternalStore } from 'react';
 
 const Document = lazy(() => import('@/components/document'));
@@ -116,43 +119,50 @@ export default function App({ navigation }: { navigation: Navigation }) {
   };
 
   return (
-    <div className='fixed inset-x-0 top-(--viewport-top,0px) flex h-(--viewport-height,100dvh)'>
-      {!hidden && (
-        <>
-          <Sidebar
-            {...sidebar}
-            className='border-r max-lg:hidden'
-            onHide={() => {
-              hide(true);
-            }}
-            width={width}
-          />
-          <ResizeHandle onResize={resize} width={width} />
-        </>
-      )}
-      <Sheet onOpenChange={setSheet} open={sheet}>
-        <SheetContent
-          className='shadow-popover data-[side=left]:w-72 data-[side=left]:border-r-0'
-          showCloseButton={false}
-          side='left'
-        >
-          <SheetTitle className='sr-only'>Documents</SheetTitle>
-          <Sidebar
-            {...sidebar}
-            className='h-full w-full'
-            onHide={() => {
-              setSheet(false);
-            }}
-          />
-        </SheetContent>
-      </Sheet>
-      {session ? (
-        <Suspense fallback={<Loading />}>
-          <Document {...view} key={documentId} session={session} />
-        </Suspense>
-      ) : (
-        <Home {...view} documents={documents} people={people} />
-      )}
-    </div>
+    <Motion>
+      <div className='fixed inset-x-0 top-(--viewport-top,0px) flex h-(--viewport-height,100dvh)'>
+        <AnimatePresence initial={false}>
+          {!hidden && (
+            <Reveal
+              axis='width'
+              className='flex shrink-0 justify-end max-lg:hidden'
+            >
+              <Sidebar
+                {...sidebar}
+                className='border-r'
+                onHide={() => {
+                  hide(true);
+                }}
+                width={width}
+              />
+              <ResizeHandle onResize={resize} width={width} />
+            </Reveal>
+          )}
+        </AnimatePresence>
+        <Sheet onOpenChange={setSheet} open={sheet}>
+          <SheetContent
+            className='shadow-popover data-[side=left]:w-72 data-[side=left]:border-r-0'
+            showCloseButton={false}
+            side='left'
+          >
+            <SheetTitle className='sr-only'>Documents</SheetTitle>
+            <Sidebar
+              {...sidebar}
+              className='h-full w-full'
+              onHide={() => {
+                setSheet(false);
+              }}
+            />
+          </SheetContent>
+        </Sheet>
+        {session ? (
+          <Suspense fallback={<Loading />}>
+            <Document {...view} key={documentId} session={session} />
+          </Suspense>
+        ) : (
+          <Home {...view} documents={documents} people={people} />
+        )}
+      </div>
+    </Motion>
   );
 }

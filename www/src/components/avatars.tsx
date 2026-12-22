@@ -1,9 +1,12 @@
 import { Avatar } from '@/components/avatar';
 import { PersonCard } from '@/components/person-card';
+import { arrive } from '@/lib/motion';
 import type { Participant } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import type { Greeting } from '@/lib/waves';
 import { Popover } from '@base-ui/react/popover';
+import { AnimatePresence } from 'motion/react';
+import * as m from 'motion/react-m';
 import { useEffect, useRef, useState } from 'react';
 
 const GREETING_DURATION = 4500;
@@ -111,60 +114,61 @@ export function Avatars({
     <>
       <ul
         aria-label='People here'
-        className='flex items-center gap-0.5 sm:gap-1'
+        className='relative flex items-center gap-0.5 sm:gap-1'
         ref={list}
       >
-        {ordered
-          .slice(0, MAX_AVATARS)
-          .map(({ animal, color, name, peer, self }) => {
-            const followed = peer === following;
+        <AnimatePresence initial={false} mode='popLayout'>
+          {ordered
+            .slice(0, MAX_AVATARS)
+            .map(({ animal, color, name, peer, self }) => {
+              const followed = peer === following;
 
-            const label = self
-              ? `${name} (you). Change your name or animal`
-              : name;
+              const label = self
+                ? `${name} (you). Change your name or animal`
+                : name;
 
-            return (
-              <li
-                className={cn(
-                  'motion-safe:animate-arrive',
-                  alone && !self && 'max-sm:hidden'
-                )}
-                data-peer={peer}
-                key={peer}
-              >
-                <button
-                  aria-expanded={self ? undefined : peer === shown}
-                  aria-haspopup={self ? undefined : 'dialog'}
-                  aria-label={label}
-                  className={cn(
-                    'relative block press cursor-pointer rounded-full outline-none after:absolute after:-inset-x-0.5 after:-inset-y-2 focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default',
-                    followed && 'ring-2 ring-foreground'
-                  )}
-                  disabled={alone && !self}
-                  onClick={() => {
-                    if (self) {
-                      onRename();
-                    } else if (peer === shown) {
-                      close();
-                    } else {
-                      close();
-                      setOpened(peer);
-                    }
-                  }}
-                  title={label}
-                  type='button'
+              return (
+                <m.li
+                  {...arrive}
+                  className={cn(alone && !self && 'max-sm:hidden')}
+                  data-peer={peer}
+                  key={peer}
+                  layout='position'
                 >
-                  <Avatar
-                    animal={animal}
-                    away={alone && !self}
-                    className='size-7.5'
-                    color={color}
-                    mood={resting.has(peer) ? 'dozing' : 'awake'}
-                  />
-                </button>
-              </li>
-            );
-          })}
+                  <button
+                    aria-expanded={self ? undefined : peer === shown}
+                    aria-haspopup={self ? undefined : 'dialog'}
+                    aria-label={label}
+                    className={cn(
+                      'relative block press cursor-pointer rounded-full outline-none after:absolute after:-inset-x-0.5 after:-inset-y-2 focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default',
+                      followed && 'ring-2 ring-foreground'
+                    )}
+                    disabled={alone && !self}
+                    onClick={() => {
+                      if (self) {
+                        onRename();
+                      } else if (peer === shown) {
+                        close();
+                      } else {
+                        close();
+                        setOpened(peer);
+                      }
+                    }}
+                    title={label}
+                    type='button'
+                  >
+                    <Avatar
+                      animal={animal}
+                      away={alone && !self}
+                      className='size-7.5'
+                      color={color}
+                      mood={resting.has(peer) ? 'dozing' : 'awake'}
+                    />
+                  </button>
+                </m.li>
+              );
+            })}
+        </AnimatePresence>
         {hidden.length > 0 && (
           <li
             className={cn(
@@ -200,7 +204,7 @@ export function Avatars({
             >
               <Popover.Popup
                 aria-label={person.name}
-                className='grid w-70 origin-(--transform-origin) gap-3 rounded-xl bg-popover p-3 text-popover-foreground shadow-popover outline-none data-open:animate-in data-open:duration-300 data-open:ease-snappy data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:duration-100 data-closed:fade-out-0'
+                className='grid w-70 origin-(--transform-origin) surface gap-3 rounded-xl bg-popover p-3 text-popover-foreground shadow-popover outline-none'
                 initialFocus={opened === undefined ? false : undefined}
                 ref={card}
               >

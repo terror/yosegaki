@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { describePeople, describeTime } from '@/lib/describe';
 import { History } from '@/lib/history';
+import { fade } from '@/lib/motion';
 import { createPastEditor } from '@/lib/past-editor';
 import { personBackgrounds } from '@/lib/person-styles';
 import type { Session } from '@/lib/session';
@@ -10,6 +11,7 @@ import { cn } from '@/lib/utils';
 import type { Version } from '@/lib/versions';
 import type { OpId } from 'loro-crdt';
 import { RotateCcwIcon } from 'lucide-react';
+import * as m from 'motion/react-m';
 import { useEffect, useRef, useState } from 'react';
 
 type Entry = {
@@ -161,7 +163,8 @@ export function Past({
   const [first] = history.segments();
 
   return (
-    <section
+    <m.section
+      {...fade}
       aria-label='History'
       className='absolute inset-0 z-10 flex flex-col bg-background'
     >
@@ -270,6 +273,6 @@ export function Past({
           <span>Now</span>
         </footer>
       )}
-    </section>
+    </m.section>
   );
 }

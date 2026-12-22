@@ -1,13 +1,17 @@
 import { Avatar } from '@/components/avatar';
+import { Reveal } from '@/components/reveal';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { describeTime } from '@/lib/describe';
 import { describeHunk, quote } from '@/lib/hunks';
+import { enter, fade } from '@/lib/motion';
 import type { Person } from '@/lib/person';
 import type { Comment, Review, Suggestion } from '@/lib/review';
 import { hasCommandModifier } from '@/lib/shortcuts';
 import { cn } from '@/lib/utils';
 import { XIcon } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import * as m from 'motion/react-m';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 function Card({
@@ -28,14 +32,16 @@ function Card({
   }, [active]);
 
   return (
-    <section
+    <m.section
+      {...enter}
       aria-current={active}
       aria-label={label}
       className='flex shrink-0 scroll-m-4 flex-col gap-2.5 rounded-xl bg-popover p-3.5 shadow-popover aria-current:outline-2 aria-current:outline-foreground'
+      layout='position'
       ref={card}
     >
       {children}
-    </section>
+    </m.section>
   );
 }
 
@@ -164,48 +170,62 @@ function CommentCard({
         <Quote text={`${quote(text)} was deleted`} />
       )}
       <p className='wrap-break-word whitespace-pre-wrap'>{body}</p>
-      {replies.map(({ author, body, id, timestamp }) => (
-        <div className='flex flex-col gap-1' key={id}>
-          <Byline author={author} detail={describeTime(timestamp)} />
-          <p className='pl-8.5 wrap-break-word whitespace-pre-wrap'>{body}</p>
-        </div>
-      ))}
-      {replying ? (
-        <Compose
-          label='Reply'
-          onCancel={() => {
-            setReplying(false);
-          }}
-          onSubmit={(body) => {
-            review.reply(id, body);
-            setReplying(false);
-          }}
-          submit='Reply'
-        />
-      ) : readOnly ? null : (
-        <div className='flex gap-2'>
-          {!resolved && (
-            <Button
-              className='pointer-coarse:h-11'
-              onClick={() => {
-                setReplying(true);
-              }}
-              variant='outline'
-            >
-              Reply
-            </Button>
+      <AnimatePresence initial={false}>
+        {replies.map(({ author, body, id, timestamp }) => (
+          <Reveal axis='height' key={id}>
+            <div className='flex flex-col gap-1'>
+              <Byline author={author} detail={describeTime(timestamp)} />
+              <p className='pl-8.5 wrap-break-word whitespace-pre-wrap'>
+                {body}
+              </p>
+            </div>
+          </Reveal>
+        ))}
+      </AnimatePresence>
+      <div>
+        <AnimatePresence initial={false}>
+          {replying ? (
+            <Reveal axis='height' key='compose'>
+              <Compose
+                label='Reply'
+                onCancel={() => {
+                  setReplying(false);
+                }}
+                onSubmit={(body) => {
+                  review.reply(id, body);
+                  setReplying(false);
+                }}
+                submit='Reply'
+              />
+            </Reveal>
+          ) : readOnly ? null : (
+            <Reveal axis='height' key='actions'>
+              <div className='flex gap-2'>
+                {!resolved && (
+                  <Button
+                    className='pointer-coarse:h-11'
+                    onClick={() => {
+                      setReplying(true);
+                    }}
+                    variant='outline'
+                  >
+                    Reply
+                  </Button>
+                )}
+                <Button
+                  className='pointer-coarse:h-11'
+                  onClick={() => {
+                    review.setResolved(id, !resolved);
+                  }}
+                  variant='ghost'
+                >
+                  {resolved ? 'Reopen' : 'Resolve'}
+                </Button>
+              </div>
+            </Reveal>
           )}
-          <Button
-            className='pointer-coarse:h-11'
-            onClick={() => {
-              review.setResolved(id, !resolved);
-            }}
-            variant='ghost'
-          >
-            {resolved ? 'Reopen' : 'Resolve'}
-          </Button>
-        </div>
-      )}
+        </AnimatePresence>
+      </div>
     </Card>
   );
 }
@@ -336,51 +356,60 @@ export function ReviewPanel({
           <XIcon strokeWidth={1.75} />
         </Button>
       </div>
-      {composing && (
-        <Card active label='New comment'>
-          <Quote text={quote(composing.quote)} />
-          <Compose
-            label='Comment'
-            onCancel={() => {
-              review.cancel();
-            }}
-            onSubmit={(body) => {
-              review.comment(body);
-            }}
-            submit='Comment'
-          />
-        </Card>
-      )}
-      {items.map(({ card }) => card)}
-      {items.length === 0 && !composing && (
-        <p className='text-muted-foreground'>
-          {readOnly
-            ? 'No comments or suggestions.'
-            : 'Select some text to comment on it or suggest an edit.'}
-        </p>
-      )}
-      {resolved.length > 0 && (
-        <Button
-          aria-expanded={showResolved}
-          className='self-start pointer-coarse:h-11'
-          onClick={() => {
-            setShowResolved(!showResolved);
-          }}
-          variant='ghost'
-        >
-          {showResolved ? 'Hide resolved' : 'Show resolved'}
-        </Button>
-      )}
-      {showResolved &&
-        resolved.map((comment) => (
-          <CommentCard
-            active={comment.id === active}
-            comment={comment}
-            key={comment.id}
-            readOnly={readOnly}
-            review={review}
-          />
-        ))}
+      <AnimatePresence initial={false} mode='popLayout'>
+        {composing && (
+          <Card active key='compose' label='New comment'>
+            <Quote text={quote(composing.quote)} />
+            <Compose
+              label='Comment'
+              onCancel={() => {
+                review.cancel();
+              }}
+              onSubmit={(body) => {
+                review.comment(body);
+              }}
+              submit='Comment'
+            />
+          </Card>
+        )}
+        {items.map(({ card }) => card)}
+        {items.length === 0 && !composing && (
+          <m.p {...fade} className='text-muted-foreground' key='empty'>
+            {readOnly
+              ? 'No comments or suggestions.'
+              : 'Select some text to comment on it or suggest an edit.'}
+          </m.p>
+        )}
+        {resolved.length > 0 && (
+          <m.div
+            {...fade}
+            className='self-start'
+            key='resolved'
+            layout='position'
+          >
+            <Button
+              aria-expanded={showResolved}
+              className='pointer-coarse:h-11'
+              onClick={() => {
+                setShowResolved(!showResolved);
+              }}
+              variant='ghost'
+            >
+              {showResolved ? 'Hide resolved' : 'Show resolved'}
+            </Button>
+          </m.div>
+        )}
+        {showResolved &&
+          resolved.map((comment) => (
+            <CommentCard
+              active={comment.id === active}
+              comment={comment}
+              key={comment.id}
+              readOnly={readOnly}
+              review={review}
+            />
+          ))}
+      </AnimatePresence>
     </aside>
   );
 }

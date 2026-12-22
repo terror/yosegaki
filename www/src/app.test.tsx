@@ -118,7 +118,9 @@ test('documents can be started, found, and reopened', async () => {
 
   fireEvent.click(sidebar.getByRole('button', { name: 'Hide sidebar' }));
 
-  expect(screen.queryByRole('navigation')).toBeNull();
+  await waitFor(() => {
+    expect(screen.queryByRole('navigation')).toBeNull();
+  });
 
   fireEvent.keyDown(window, { ctrlKey: true, key: 'k' });
 

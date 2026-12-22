@@ -6,6 +6,7 @@ import { Gone } from '@/components/gone';
 import { NameDialog } from '@/components/name-dialog';
 import { type Action, Palette } from '@/components/palette';
 import { Past } from '@/components/past';
+import { Reveal } from '@/components/reveal';
 import { ReviewPanel } from '@/components/review-panel';
 import { Share } from '@/components/share';
 import { Button } from '@/components/ui/button';
@@ -46,6 +47,7 @@ import {
   UserIcon,
   UsersIcon,
 } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
 import {
   type ReactNode,
   use,
@@ -503,7 +505,7 @@ export default function Document({
   }
 
   return (
-    <div className='relative flex min-w-0 flex-1 flex-col'>
+    <div className='relative flex min-w-0 flex-1 appear flex-col'>
       <title>{`${name} · yosegaki`}</title>
       <header
         className='flex min-h-14 shrink-0 items-center gap-2 border-b px-2 sm:min-h-13 sm:border-b-0 sm:pr-3 lg:pl-5'
@@ -512,8 +514,10 @@ export default function Document({
         {menu}
         <h1 className='truncate font-medium'>{name}</h1>
         <output className='truncate text-caption text-muted-foreground'>
-          {message.slice(0, lead)}
-          <span className='max-sm:hidden'>{message.slice(lead)}</span>
+          <span className='appear' key={message}>
+            {message.slice(0, lead)}
+            <span className='max-sm:hidden'>{message.slice(lead)}</span>
+          </span>
         </output>
         <div className='ml-auto flex shrink-0 items-center gap-1 sm:gap-2'>
           <Avatars
@@ -529,17 +533,21 @@ export default function Document({
             participants={participants}
             resting={resting}
           />
-          {accompanied && (
-            <Button
-              aria-pressed={alone}
-              className='aria-pressed:bg-accent max-sm:hidden'
-              onClick={toggleAlone}
-              title={aloneHint}
-              variant='ghost'
-            >
-              Just me
-            </Button>
-          )}
+          <AnimatePresence initial={false}>
+            {accompanied && (
+              <Reveal axis='width' className='max-sm:hidden'>
+                <Button
+                  aria-pressed={alone}
+                  className='aria-pressed:bg-accent'
+                  onClick={toggleAlone}
+                  title={aloneHint}
+                  variant='ghost'
+                >
+                  Just me
+                </Button>
+              </Reveal>
+            )}
+          </AnimatePresence>
           {!draft && (
             <Button
               aria-label='Comments and suggestions'
@@ -555,7 +563,7 @@ export default function Document({
             >
               <MessageSquareIcon strokeWidth={1.75} />
               {pending && (
-                <span className='absolute top-1.5 right-1.5 size-1.5 rounded-full bg-foreground max-sm:top-3 max-sm:right-3' />
+                <span className='absolute top-1.5 right-1.5 size-1.5 rounded-full bg-foreground motion-safe:animate-arrive max-sm:top-3 max-sm:right-3' />
               )}
             </Button>
           )}
@@ -628,27 +636,41 @@ export default function Document({
       <main className='flex min-h-0 flex-1 flex-col' inert={past}>
         <div className='relative flex min-h-0 flex-1'>
           {ready && <Editor draft={draft} picker={picker} session={session} />}
-          {ready && reviewing && (
-            <ReviewPanel
-              className={cn(open === undefined && 'max-md:hidden')}
-              readOnly={viewing}
-              review={review}
-              snapshot={reviewSnapshot}
-            />
+          {ready && (
+            <AnimatePresence initial={false}>
+              {reviewing && (
+                <Reveal axis='width' className='flex shrink-0'>
+                  <ReviewPanel
+                    className={cn(open === undefined && 'max-md:hidden')}
+                    readOnly={viewing}
+                    review={review}
+                    snapshot={reviewSnapshot}
+                  />
+                </Reveal>
+              )}
+            </AnimatePresence>
           )}
         </div>
-        {draft && <DraftBar draft={draft} review={review} />}
+        <AnimatePresence initial={false}>
+          {draft && (
+            <Reveal axis='height' className='shrink-0'>
+              <DraftBar draft={draft} review={review} />
+            </Reveal>
+          )}
+        </AnimatePresence>
       </main>
-      {past && ready && (
-        <Past
-          onClose={() => {
-            setPast(false);
-          }}
-          session={session}
-          title={name}
-          versions={versions}
-        />
-      )}
+      <AnimatePresence initial={false}>
+        {past && ready && (
+          <Past
+            onClose={() => {
+              setPast(false);
+            }}
+            session={session}
+            title={name}
+            versions={versions}
+          />
+        )}
+      </AnimatePresence>
       <Palette
         actions={actions}
         documentId={session.documentId}
