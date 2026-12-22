@@ -6,8 +6,8 @@ import { expect, spyOn, test } from 'bun:test';
 
 const person = { color: 'blue', name: 'foo' } as const;
 
-async function open(documentId = newDocumentId(), isNew = true) {
-  const session = new Session(documentId, person, 'ws://127.0.0.1:1', isNew);
+async function open(documentId = newDocumentId(), initial?: string) {
+  const session = new Session(documentId, person, 'ws://127.0.0.1:1', initial);
 
   await waitFor(() => {
     expect(session.getSnapshot()).toMatchObject({
@@ -27,7 +27,7 @@ function type(session: Session, position: number, insert: string) {
 }
 
 test('edits are saved without a connection', async () => {
-  const foo = await open();
+  const foo = await open(newDocumentId(), '');
 
   for (let i = 0; i < 70; i++) {
     type(foo, i, 'a');
@@ -35,7 +35,7 @@ test('edits are saved without a connection', async () => {
   }
 
   const reopen = async () => {
-    const session = await open(foo.documentId, false);
+    const session = await open(foo.documentId);
     return session.text.toString();
   };
 
@@ -47,7 +47,7 @@ test('edits are saved without a connection', async () => {
 });
 
 test('edits are reported as unsaved when storage fails', async () => {
-  const session = await open();
+  const session = await open(newDocumentId(), '');
 
   const error = spyOn(console, 'error').mockImplementation(() => {});
 
@@ -68,7 +68,7 @@ test('edits are reported as unsaved when storage fails', async () => {
 });
 
 test('versions can be named and restored', async () => {
-  const session = await open();
+  const session = await open(newDocumentId(), '');
 
   type(session, 0, 'foo');
 
@@ -94,4 +94,22 @@ test('versions can be named and restored', async () => {
   session.nameVersion('', frontiers, 'baz');
 
   expect(session.getSnapshot().versions).toEqual([]);
+});
+
+test('closing saves the first line and later edits', async () => {
+  const foo = await open(newDocumentId(), 'foo');
+
+  expect(foo.undoManager.canUndo()).toBe(false);
+
+  type(foo, 3, 'bar');
+  type(foo, 6, 'baz');
+
+  foo.destroy();
+
+  const bar = await open(foo.documentId);
+
+  expect(bar.text.toString()).toBe('foobarbaz');
+  expect(bar.getSnapshot().editedAt).toBeGreaterThan(0);
+
+  bar.destroy();
 });

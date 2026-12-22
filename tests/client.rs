@@ -236,8 +236,22 @@ impl Client {
     }
   }
 
+  pub(crate) fn set_person(&mut self, color: &str, name: &str) {
+    self.set_state(
+      "foo",
+      HashMap::<String, LoroValue>::from([
+        ("color".into(), color.into()),
+        ("name".into(), name.into()),
+      ]),
+    );
+  }
+
   pub(crate) fn set_presence(&mut self, key: &str) {
-    self.presence.set(key, 0);
+    self.set_state(key, 0);
+  }
+
+  fn set_state(&mut self, key: &str, value: impl Into<LoroValue>) {
+    self.presence.set(key, value);
 
     self.send_update(
       CrdtType::LoroEphemeralStore,

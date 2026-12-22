@@ -1,20 +1,35 @@
-import { loadRecents, saveRecent } from '@/lib/recents';
+import { Recents } from '@/lib/recents';
 import { expect, test } from 'bun:test';
 
 test('recents', () => {
   localStorage.setItem(
     'recents',
-    JSON.stringify([{ id: 'foo/bar', title: '' }])
+    JSON.stringify([
+      { id: 'foo/bar', title: '' },
+      { id: 'foo', title: 'foo' },
+    ])
   );
 
-  expect(loadRecents()).toEqual([]);
+  const recents = new Recents();
 
-  saveRecent({ id: 'foo', title: 'foo' });
-  saveRecent({ id: 'bar', title: 'bar' });
-  saveRecent({ id: 'foo', title: 'baz' });
-
-  expect(loadRecents()).toEqual([
-    { id: 'foo', title: 'baz' },
-    { id: 'bar', title: 'bar' },
+  expect(recents.getSnapshot().documents).toEqual([
+    { editedAt: 0, id: 'foo', title: 'foo' },
   ]);
+
+  recents.save({ editedAt: 2, id: 'bar', title: 'bar' });
+  recents.save({ editedAt: 1, id: 'foo', title: 'baz' });
+
+  const documents = [
+    { editedAt: 2, id: 'bar', title: 'bar' },
+    { editedAt: 1, id: 'foo', title: 'baz' },
+  ];
+
+  expect(recents.getSnapshot().documents).toEqual(documents);
+  expect(new Recents().getSnapshot().documents).toEqual(documents);
+
+  localStorage.clear();
+
+  window.dispatchEvent(new StorageEvent('storage', { key: 'recents' }));
+
+  expect(recents.getSnapshot().documents).toEqual([]);
 });

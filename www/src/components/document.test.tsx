@@ -1,4 +1,5 @@
 import Document from '@/components/document';
+import { useDialog } from '@/hooks/use-dialog';
 import { newDocumentId } from '@/lib/document-id';
 import { Session } from '@/lib/session';
 import {
@@ -15,6 +16,21 @@ import { EphemeralStore } from 'loro-crdt';
 
 afterEach(cleanup);
 
+function Harness({ session }: { session: Promise<Session> }) {
+  const [dialog, setDialog] = useDialog();
+
+  return (
+    <Document
+      dialog={dialog}
+      menu={undefined}
+      onCreate={() => {}}
+      onDialogChange={setDialog}
+      onOpen={() => {}}
+      session={session}
+    />
+  );
+}
+
 test('document', async () => {
   const session = new Session(
     newDocumentId(),
@@ -27,7 +43,7 @@ test('document', async () => {
   store.set('0', { color: 'green', name: 'bar' });
 
   await act(async () => {
-    render(<Document session={Promise.resolve(session)} />);
+    render(<Harness session={Promise.resolve(session)} />);
     session.presence.apply(store.encodeAll());
     await Promise.resolve();
   });
@@ -81,11 +97,11 @@ test('history', async () => {
     newDocumentId(),
     { color: 'blue', name: 'foo' },
     'ws://127.0.0.1:1',
-    true
+    ''
   );
 
   await act(async () => {
-    render(<Document session={Promise.resolve(session)} />);
+    render(<Harness session={Promise.resolve(session)} />);
     await Promise.resolve();
   });
 
@@ -136,14 +152,14 @@ test('comments and suggestions', async () => {
     newDocumentId(),
     { color: 'blue', name: 'foo' },
     'ws://127.0.0.1:1',
-    true
+    ''
   );
 
   session.text.insert(0, 'foo');
   session.doc.commit();
 
   await act(async () => {
-    render(<Document session={Promise.resolve(session)} />);
+    render(<Harness session={Promise.resolve(session)} />);
     await Promise.resolve();
   });
 

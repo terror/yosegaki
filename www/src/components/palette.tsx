@@ -7,19 +7,13 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command';
+import { useRecents } from '@/hooks/use-recents';
 import { useTheme } from '@/hooks/use-theme';
-import type { Recent } from '@/lib/recents';
-import type { Participant } from '@/lib/session';
 import { setTheme } from '@/lib/theme';
 import {
-  EyeIcon,
-  EyeOffIcon,
   FileTextIcon,
-  FilePenIcon,
-  HistoryIcon,
-  LinkIcon,
+  HomeIcon,
   type LucideIcon,
-  MessageSquareIcon,
   MonitorIcon,
   MoonIcon,
   PlusIcon,
@@ -27,7 +21,7 @@ import {
   UserIcon,
 } from 'lucide-react';
 
-type Action = {
+export type Action = {
   icon: LucideIcon;
   key: string;
   label: string;
@@ -35,85 +29,62 @@ type Action = {
 };
 
 export function Palette({
-  following,
-  onComment,
-  onCopyLink,
-  onFollow,
+  actions,
+  documentId,
+  onCreate,
+  onOpen,
   onOpenChange,
-  onOpenDocument,
   onRename,
-  onShowHistory,
-  onSuggest,
   open,
-  participants,
-  recents,
 }: {
-  following: string | undefined;
-  onComment: (() => void) | undefined;
-  onCopyLink: () => void;
-  onFollow: (peer: string | undefined) => void;
+  actions: Action[];
+  documentId: string | undefined;
+  onCreate: () => void;
+  onOpen: (documentId: string | undefined) => void;
   onOpenChange: (open: boolean) => void;
-  onOpenDocument: (id: string | undefined) => void;
   onRename: () => void;
-  onShowHistory: () => void;
-  onSuggest: (() => void) | undefined;
   open: boolean;
-  participants: Participant[];
-  recents: Recent[];
 }) {
+  const recents = useRecents();
+
   const { chosen, current } = useTheme();
 
   const opposite = current === 'dark' ? 'light' : 'dark';
 
-  const actions: Action[] = [
-    ...participants
-      .filter(({ self }) => !self)
-      .map(({ name, peer }) =>
-        peer === following
-          ? {
-              icon: EyeOffIcon,
-              key: peer,
-              label: `Stop following ${name}`,
-              run: () => {
-                onFollow(undefined);
-              },
-            }
-          : {
-              icon: EyeIcon,
-              key: peer,
-              label: `Follow ${name}`,
-              run: () => {
-                onFollow(peer);
-              },
-            }
-      ),
-    ...(onComment
-      ? [
-          {
-            icon: MessageSquareIcon,
-            key: 'comment',
-            label: 'Comment',
-            run: onComment,
-          },
-        ]
-      : []),
-    ...(onSuggest
-      ? [
-          {
-            icon: FilePenIcon,
-            key: 'suggest',
-            label: 'Suggest an edit',
-            run: onSuggest,
-          },
-        ]
-      : []),
-    { icon: LinkIcon, key: 'copy-link', label: 'Copy link', run: onCopyLink },
+  const documents: Action[] = [
     {
-      icon: HistoryIcon,
-      key: 'history',
-      label: 'Show history',
-      run: onShowHistory,
+      icon: PlusIcon,
+      key: 'new-document',
+      label: 'New document',
+      run: () => {
+        onCreate();
+      },
     },
+    ...(documentId === undefined
+      ? []
+      : [
+          {
+            icon: HomeIcon,
+            key: 'home',
+            label: 'Go home',
+            run: () => {
+              onOpen(undefined);
+            },
+          },
+        ]),
+    ...recents
+      .filter(({ id }) => id !== documentId)
+      .map(({ id, title }) => ({
+        icon: FileTextIcon,
+        key: id,
+        label: title,
+        run: () => {
+          onOpen(id);
+        },
+      })),
+  ];
+
+  const settings: Action[] = [
     {
       icon: UserIcon,
       key: 'rename',
@@ -142,26 +113,11 @@ export function Palette({
       : []),
   ];
 
-  const documents: Action[] = [
-    {
-      icon: PlusIcon,
-      key: 'new-document',
-      label: 'New document',
-      run: () => {
-        onOpenDocument(undefined);
-      },
-    },
-    ...recents.map(({ id, title }) => ({
-      icon: FileTextIcon,
-      key: id,
-      label: title,
-      run: () => {
-        onOpenDocument(id);
-      },
-    })),
-  ];
-
-  const groups = { Documents: documents, 'This document': actions };
+  const groups = [
+    { actions, heading: 'This document' },
+    { actions: documents, heading: 'Documents' },
+    { actions: settings, heading: 'Settings' },
+  ].filter(({ actions }) => actions.length > 0);
 
   return (
     <CommandDialog
@@ -175,9 +131,9 @@ export function Palette({
         <CommandInput placeholder='Search or run a command' />
         <CommandList className='max-h-[min(24rem,50dvh)]'>
           <CommandEmpty>Nothing matches.</CommandEmpty>
-          {(['This document', 'Documents'] as const).map((heading) => (
+          {groups.map(({ actions, heading }) => (
             <CommandGroup heading={heading} key={heading}>
-              {groups[heading].map(({ icon: Icon, key, label, run }) => (
+              {actions.map(({ icon: Icon, key, label, run }) => (
                 <CommandItem
                   className='min-h-10 pointer-coarse:min-h-11'
                   key={key}

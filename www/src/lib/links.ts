@@ -1,18 +1,9 @@
+import { hasCommandModifier } from '@/lib/shortcuts';
 import { syntaxTree } from '@codemirror/language';
 import type { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 
-const MAC = /Mac|iP(?:ad|hone)/.test(navigator.userAgent);
-
 const PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
-
-export function hasCommandModifier(event: KeyboardEvent | MouseEvent) {
-  return MAC
-    ? event.metaKey && !event.ctrlKey
-    : event.ctrlKey && !event.metaKey;
-}
-
-export const paletteShortcut = MAC ? '⌘K' : 'Ctrl K';
 
 export function linkAt(
   state: EditorState,

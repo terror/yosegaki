@@ -39,4 +39,10 @@ impl Rooms {
       storage,
     }
   }
+
+  pub(crate) fn people(&self, id: &RoomId) -> Option<BTreeSet<Person>> {
+    let cell = self.cells.lock().unwrap().get(id).and_then(Weak::upgrade)?;
+
+    Some(cell.get()?.people())
+  }
 }

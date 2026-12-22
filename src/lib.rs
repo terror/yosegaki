@@ -3,14 +3,14 @@ use {
     arguments::Arguments, assets::Assets, channel::Channel,
     completion::Completion, connection::Connection, error::Error,
     fragments::Fragments, frame::Frame, membership::Membership, outbox::Outbox,
-    presence::Presence, request::Request, room::Room, room_id::RoomId,
-    room_id_error::RoomIdError, rooms::Rooms, server::Server, storage::Storage,
-    subcommand::Subcommand,
+    person::Person, presence::Presence, request::Request, room::Room,
+    room_id::RoomId, room_id_error::RoomIdError, rooms::Rooms, server::Server,
+    storage::Storage, subcommand::Subcommand,
   },
   axum::{
-    Router,
+    Json, Router,
     extract::{
-      State,
+      Query, State,
       ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade, close_code},
     },
     http::{StatusCode, Uri, header},
@@ -30,10 +30,11 @@ use {
   },
   redb::{Database, ReadableTable, TableDefinition},
   rust_embed::{EmbeddedFile, RustEmbed},
+  serde::Serialize,
   snafu::{ErrorCompat, OptionExt, ResultExt, Snafu, ensure},
   std::{
     backtrace::{Backtrace, BacktraceStatus},
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fmt::{self, Display, Formatter},
     future, io, iter,
     net::{IpAddr, SocketAddr},
@@ -62,7 +63,7 @@ use {
 };
 
 #[cfg(test)]
-use loro_protocol::BytesWriter;
+use {loro_protocol::BytesWriter, std::collections::HashMap};
 
 mod arguments;
 mod assets;
@@ -74,6 +75,7 @@ mod fragments;
 mod frame;
 mod membership;
 mod outbox;
+mod person;
 mod presence;
 mod request;
 mod room;

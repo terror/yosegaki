@@ -3,8 +3,33 @@ use super::*;
 pub(crate) struct Server;
 
 impl Server {
+  fn people(
+    rooms: &Rooms,
+    query: Vec<(String, String)>,
+  ) -> Result<BTreeMap<String, BTreeSet<Person>>, RoomIdError> {
+    let ids = query
+      .into_iter()
+      .map(|(_key, id)| id.parse::<RoomId>())
+      .collect::<Result<BTreeSet<RoomId>, RoomIdError>>()?;
+
+    Ok(
+      ids
+        .into_iter()
+        .filter_map(|id| Some((id.to_string(), rooms.people(&id)?)))
+        .collect(),
+    )
+  }
+
   fn router(rooms: Rooms) -> Router {
     Router::new()
+      .route(
+        "/api/people",
+        get(async |State(rooms): State<Rooms>, Query(query)| {
+          Self::people(&rooms, query)
+            .map(Json)
+            .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))
+        }),
+      )
       .route(
         "/api/sync",
         get(
@@ -115,6 +140,12 @@ mod tests {
     let worker = std::fs::read_to_string("www/dist/sw.js").unwrap();
 
     check(get("/health").await, StatusCode::OK, "ok");
+    check(get("/api/people?id=foo").await, StatusCode::OK, "{}");
+    check(
+      get("/api/people?id=").await,
+      StatusCode::BAD_REQUEST,
+      &RoomIdError::Empty.to_string(),
+    );
     check(get("/").await, StatusCode::OK, &index);
     check(get("/foo").await, StatusCode::OK, &index);
     check(get("/sw.js").await, StatusCode::OK, &worker);

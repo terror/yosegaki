@@ -148,7 +148,7 @@ test('edits made before connecting reach other people', async () => {
     'baz',
     { color: 'blue', name: 'foo' },
     'ws://127.0.0.1:1',
-    true
+    ''
   );
 
   await waitFor(() => {

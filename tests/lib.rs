@@ -1,13 +1,16 @@
 use {
   self::{client::Client, server::Server},
-  loro::{ExportMode, LoroDoc, VersionVector, awareness::EphemeralStore},
+  loro::{
+    ExportMode, LoroDoc, LoroValue, VersionVector, awareness::EphemeralStore,
+  },
   loro_protocol::{BatchId, CrdtType, ProtocolMessage, UpdateStatusCode},
   proptest::prelude::*,
   std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     io::{BufRead, BufReader},
     net::{TcpListener, TcpStream},
     process::{Child, Command, ExitStatus, Stdio},
+    slice,
     time::Duration,
   },
   tempfile::TempDir,

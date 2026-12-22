@@ -1,29 +1,34 @@
 import { Avatars } from '@/components/avatars';
 import { DraftBar } from '@/components/draft-bar';
 import { Editor } from '@/components/editor';
-import { Mark } from '@/components/mark';
 import { NameDialog } from '@/components/name-dialog';
-import { Palette } from '@/components/palette';
+import { type Action, Palette } from '@/components/palette';
 import { Past } from '@/components/past';
 import { ReviewPanel } from '@/components/review-panel';
 import { Button } from '@/components/ui/button';
 import { type CopyState, useCopyLink } from '@/hooks/use-copy-link';
-import { useVisualViewport } from '@/hooks/use-visual-viewport';
-import { documentPath } from '@/lib/document-id';
-import { hasCommandModifier, paletteShortcut } from '@/lib/links';
+import type { Dialog } from '@/hooks/use-dialog';
+import { useRecents } from '@/hooks/use-recents';
 import { savePerson } from '@/lib/person';
-import { loadRecents, saveRecent } from '@/lib/recents';
+import { recents } from '@/lib/recents';
 import type { Session, Snapshot } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import {
   CheckIcon,
+  EyeIcon,
+  EyeOffIcon,
+  FilePenIcon,
   HistoryIcon,
   LinkIcon,
-  MenuIcon,
   MessageSquareIcon,
-  SearchIcon,
 } from 'lucide-react';
-import { use, useEffect, useState, useSyncExternalStore } from 'react';
+import {
+  type ReactNode,
+  use,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 const COPY_LABELS: Record<CopyState, string> = {
   copied: 'Copied',
@@ -57,15 +62,26 @@ function describeStatus({
 }
 
 export default function Document({
+  dialog,
+  menu,
+  onCreate,
+  onDialogChange,
+  onOpen,
   session: promise,
 }: {
+  dialog: Dialog | undefined;
+  menu: ReactNode;
+  onCreate: () => void;
+  onDialogChange: (dialog: Dialog | undefined) => void;
+  onOpen: (documentId: string | undefined) => void;
   session: Promise<Session>;
 }) {
   const session = use(promise);
 
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
 
-  const { following, participants, ready, title, versions } = snapshot;
+  const { editedAt, following, participants, ready, title, versions } =
+    snapshot;
 
   const { review } = session;
 
@@ -78,11 +94,9 @@ export default function Document({
 
   const { copy, state: copyState } = useCopyLink();
 
-  const [dialog, setDialog] = useState<'name' | 'palette'>();
+  const known = useRecents().find(({ id }) => id === session.documentId);
 
   const [past, setPast] = useState(false);
-
-  useVisualViewport();
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -95,17 +109,6 @@ export default function Document({
           session.follow(undefined);
         }
       }
-
-      if (
-        event.key.toLowerCase() === 'k' &&
-        hasCommandModifier(event) &&
-        !event.altKey &&
-        !event.shiftKey
-      ) {
-        event.preventDefault();
-
-        setDialog((dialog) => (dialog === 'palette' ? undefined : 'palette'));
-      }
     };
 
     window.addEventListener('keydown', listener, { capture: true });
@@ -117,9 +120,9 @@ export default function Document({
 
   useEffect(() => {
     if (title) {
-      saveRecent({ id: session.documentId, title });
+      recents.save({ editedAt, id: session.documentId, title });
     }
-  }, [session, title]);
+  }, [editedAt, session, title]);
 
   const pending =
     suggestions.length > 0 || comments.some(({ resolved }) => !resolved);
@@ -128,7 +131,7 @@ export default function Document({
 
   const followed = participants.find(({ peer }) => peer === following);
 
-  const name = title || 'Untitled';
+  const name = title || (!ready && known?.title) || 'Untitled';
 
   const self = participants.find(({ self }) => self);
 
@@ -136,35 +139,75 @@ export default function Document({
     session.follow(peer);
   };
 
-  const openPalette = () => {
-    setDialog('palette');
-  };
-
   const rename = () => {
-    setDialog('name');
+    onDialogChange('name');
   };
 
   const showHistory = () => {
     setPast(true);
   };
 
+  const actions: Action[] = [
+    ...participants
+      .filter(({ self }) => !self)
+      .map(({ name, peer }) => {
+        const followed = peer === following;
+
+        return {
+          icon: followed ? EyeOffIcon : EyeIcon,
+          key: peer,
+          label: `${followed ? 'Stop following' : 'Follow'} ${name}`,
+          run: () => {
+            follow(followed ? undefined : peer);
+          },
+        };
+      }),
+    ...(draft || !title
+      ? []
+      : [
+          {
+            icon: MessageSquareIcon,
+            key: 'comment',
+            label: 'Comment',
+            run: () => {
+              session.compose();
+            },
+          },
+        ]),
+    ...(draft || !ready
+      ? []
+      : [
+          {
+            icon: FilePenIcon,
+            key: 'suggest',
+            label: 'Suggest an edit',
+            run: () => {
+              review.suggest();
+            },
+          },
+          {
+            icon: HistoryIcon,
+            key: 'history',
+            label: 'Show history',
+            run: showHistory,
+          },
+        ]),
+    {
+      icon: LinkIcon,
+      key: 'copy-link',
+      label: 'Copy link',
+      run: () => void copy(),
+    },
+  ];
+
   return (
-    <div className='fixed inset-x-0 top-(--viewport-top,0px) flex h-(--viewport-height,100dvh) flex-col'>
+    <div className='relative flex min-w-0 flex-1 flex-col'>
       <title>{`${name} · yosegaki`}</title>
       <header
-        className='flex min-h-14 shrink-0 items-center gap-2 border-b px-2 sm:min-h-13 sm:border-b-0 sm:pr-3 sm:pl-5'
+        className='flex min-h-14 shrink-0 items-center gap-2 border-b px-2 sm:min-h-13 sm:border-b-0 sm:pr-3 lg:pl-5'
         inert={past}
       >
-        <Button
-          aria-label='Commands'
-          className='size-11 sm:hidden'
-          onClick={openPalette}
-          size='icon'
-          variant='ghost'
-        >
-          <MenuIcon strokeWidth={1.75} />
-        </Button>
-        <Mark className='size-5 shrink-0 max-sm:hidden' />
+        {menu}
         <h1 className='truncate font-medium'>{name}</h1>
         <output className='truncate text-caption text-muted-foreground'>
           {describeStatus(snapshot) ||
@@ -207,16 +250,6 @@ export default function Document({
             variant='ghost'
           >
             <HistoryIcon strokeWidth={1.75} />
-          </Button>
-          <Button
-            aria-label='Commands'
-            className='max-sm:hidden'
-            onClick={openPalette}
-            size='icon'
-            title={`Commands (${paletteShortcut})`}
-            variant='ghost'
-          >
-            <SearchIcon strokeWidth={1.75} />
           </Button>
           <Button
             className='max-sm:hidden'
@@ -264,48 +297,25 @@ export default function Document({
         />
       )}
       <Palette
-        following={following}
-        onComment={
-          draft || !title
-            ? undefined
-            : () => {
-                session.compose();
-              }
-        }
-        onCopyLink={() => void copy()}
-        onFollow={follow}
+        actions={actions}
+        documentId={session.documentId}
+        onCreate={onCreate}
+        onOpen={onOpen}
         onOpenChange={(open) => {
-          setDialog(open ? 'palette' : undefined);
-        }}
-        onOpenDocument={(id) => {
-          location.assign(id ? documentPath(id) : '/');
+          onDialogChange(open ? 'palette' : undefined);
         }}
         onRename={rename}
-        onShowHistory={showHistory}
-        onSuggest={
-          draft || !ready
-            ? undefined
-            : () => {
-                review.suggest();
-              }
-        }
         open={dialog === 'palette'}
-        participants={participants}
-        recents={
-          dialog === 'palette'
-            ? loadRecents().filter(({ id }) => id !== session.documentId)
-            : []
-        }
       />
       {self && (
         <NameDialog
           onOpenChange={(open) => {
-            setDialog(open ? 'name' : undefined);
+            onDialogChange(open ? 'name' : undefined);
           }}
           onSave={(person) => {
             savePerson(person);
             session.setPerson(person);
-            setDialog(undefined);
+            onDialogChange(undefined);
           }}
           open={dialog === 'name'}
           person={self}

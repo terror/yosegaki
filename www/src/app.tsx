@@ -1,22 +1,139 @@
+import { Home } from '@/components/home';
 import { Mark } from '@/components/mark';
-import type { Session } from '@/lib/session';
-import { lazy, Suspense } from 'react';
+import { Sidebar } from '@/components/sidebar';
+import { Button } from '@/components/ui/button';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { useDialog } from '@/hooks/use-dialog';
+import { usePeople } from '@/hooks/use-people';
+import { useRecents } from '@/hooks/use-recents';
+import { useVisualViewport } from '@/hooks/use-visual-viewport';
+import type { Navigation } from '@/lib/navigation';
+import { readStorage, writeStorage } from '@/lib/storage';
+import { cn } from '@/lib/utils';
+import { MenuIcon } from 'lucide-react';
+import { lazy, Suspense, useState, useSyncExternalStore } from 'react';
 
 const Document = lazy(() => import('@/components/document'));
 
+const MAX_WATCHED = 30;
+
+const SIDEBAR_KEY = 'sidebar-hidden';
+
 function Loading() {
   return (
-    <main className='flex h-dvh items-center justify-center'>
+    <main className='flex flex-1 animate-in items-center justify-center delay-200 fill-mode-backwards fade-in'>
       <Mark className='size-10' />
       <h1 className='sr-only'>yosegaki</h1>
     </main>
   );
 }
 
-export default function App({ session }: { session: Promise<Session> }) {
+export default function App({ navigation }: { navigation: Navigation }) {
+  const { documentId, session } = useSyncExternalStore(
+    navigation.subscribe,
+    navigation.getSnapshot
+  );
+
+  const documents = useRecents();
+
+  const people = usePeople(documents.slice(0, MAX_WATCHED).map(({ id }) => id));
+
+  const [dialog, setDialog] = useDialog();
+
+  const [hidden, setHidden] = useState(() => readStorage(SIDEBAR_KEY) === true);
+
+  const [sheet, setSheet] = useState(false);
+
+  useVisualViewport();
+
+  const hide = (hidden: boolean) => {
+    setHidden(hidden);
+    writeStorage(SIDEBAR_KEY, hidden);
+  };
+
+  const create = (initial?: string) => {
+    setSheet(false);
+    navigation.create(initial);
+  };
+
+  const open = (documentId: string | undefined) => {
+    setSheet(false);
+    navigation.open(documentId);
+  };
+
+  const sidebar = {
+    documentId,
+    documents,
+    onCreate: () => {
+      create();
+    },
+    onOpen: open,
+    onSearch: () => {
+      setSheet(false);
+      setDialog('palette');
+    },
+    people,
+  };
+
+  const view = {
+    dialog,
+    menu: (
+      <Button
+        aria-label='Documents'
+        className={cn('max-sm:size-11', !hidden && 'lg:hidden')}
+        onClick={() => {
+          if (matchMedia('(min-width: 64rem)').matches) {
+            hide(false);
+          } else {
+            setSheet(true);
+          }
+        }}
+        size='icon'
+        title='Documents'
+        variant='ghost'
+      >
+        <MenuIcon strokeWidth={1.75} />
+      </Button>
+    ),
+    onCreate: create,
+    onDialogChange: setDialog,
+    onOpen: open,
+  };
+
   return (
-    <Suspense fallback={<Loading />}>
-      <Document session={session} />
-    </Suspense>
+    <div className='fixed inset-x-0 top-(--viewport-top,0px) flex h-(--viewport-height,100dvh)'>
+      {!hidden && (
+        <Sidebar
+          {...sidebar}
+          className='border-r max-lg:hidden'
+          onHide={() => {
+            hide(true);
+          }}
+        />
+      )}
+      <Sheet onOpenChange={setSheet} open={sheet}>
+        <SheetContent
+          className='shadow-popover data-[side=left]:w-72 data-[side=left]:border-r-0'
+          showCloseButton={false}
+          side='left'
+        >
+          <SheetTitle className='sr-only'>Documents</SheetTitle>
+          <Sidebar
+            {...sidebar}
+            className='h-full w-full'
+            onHide={() => {
+              setSheet(false);
+            }}
+          />
+        </SheetContent>
+      </Sheet>
+      {session ? (
+        <Suspense fallback={<Loading />}>
+          <Document {...view} key={documentId} session={session} />
+        </Suspense>
+      ) : (
+        <Home {...view} documents={documents} people={people} />
+      )}
+    </div>
   );
 }

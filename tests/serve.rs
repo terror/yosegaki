@@ -37,6 +37,31 @@ fn health() {
   assert_eq!(body, "ok");
 }
 
+#[test]
+fn people() {
+  let server = Server::new();
+
+  let mut client = Client::new();
+
+  client.connect(&server);
+
+  client.set_person("bar", "baz");
+
+  Client::settle(slice::from_mut(&mut client));
+
+  let body = ureq::get(format!(
+    "http://{}/api/people?id=foo&id=bar",
+    server.address(),
+  ))
+  .call()
+  .unwrap()
+  .body_mut()
+  .read_to_string()
+  .unwrap();
+
+  assert_eq!(body, r#"{"foo":[{"color":"bar","name":"baz"}]}"#);
+}
+
 #[cfg(unix)]
 #[test]
 fn terminates_with_open_connections() {

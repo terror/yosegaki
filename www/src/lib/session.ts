@@ -1,3 +1,4 @@
+import { Client } from '@/lib/client';
 import { newDocumentId } from '@/lib/document-id';
 import { DocumentStore } from '@/lib/document-store';
 import { CHANGE_MERGE_SECONDS, commitMetadata, METADATA } from '@/lib/metadata';
@@ -16,7 +17,6 @@ import {
 } from 'loro-crdt';
 import {
   ClientStatus,
-  LoroWebsocketClient,
   RoomJoinStatus,
   type RoomJoinStatusValue,
 } from 'loro-websocket';
@@ -40,6 +40,7 @@ export type RemoteCursor = Person & {
 };
 
 export type Snapshot = {
+  editedAt: number;
   following: string | undefined;
   participants: Participant[];
   ready: boolean;
@@ -66,7 +67,7 @@ export class Session extends Store<Snapshot> {
     new LoroEphemeralAdaptor(this.presence),
   ] as const;
 
-  private readonly client: LoroWebsocketClient;
+  private readonly client: Client;
 
   private destroyed = false;
 
@@ -100,9 +101,10 @@ export class Session extends Store<Snapshot> {
     readonly documentId: string,
     private person: Person,
     url: string,
-    private readonly isNew = false
+    readonly initial?: string
   ) {
     super({
+      editedAt: 0,
       following: undefined,
       participants: [],
       ready: false,
@@ -114,6 +116,20 @@ export class Session extends Store<Snapshot> {
 
     this.doc.setChangeMergeInterval(CHANGE_MERGE_SECONDS);
     this.doc.setRecordTimestamp(true);
+
+    this.doc.subscribe(() => {
+      const editedAt =
+        Math.max(
+          0,
+          ...this.doc
+            .frontiers()
+            .map((id) => this.doc.getChangeAt(id).timestamp)
+        ) * 1000;
+
+      if (editedAt !== this.snapshot.editedAt) {
+        this.update({ editedAt });
+      }
+    });
 
     this.versions.subscribe(() => {
       this.update({
@@ -142,7 +158,7 @@ export class Session extends Store<Snapshot> {
       this.publish();
     }, HEARTBEAT_INTERVAL);
 
-    this.client = new LoroWebsocketClient({ url });
+    this.client = new Client({ url });
 
     this.client.onStatusChange((status) => {
       if (
@@ -229,13 +245,29 @@ export class Session extends Store<Snapshot> {
 
     this.review.destroy();
 
-    this.store?.close();
+    this.flush();
 
     this.client.destroy();
 
     for (const adaptor of this.adaptors) {
       adaptor.destroy();
     }
+  }
+
+  private flush(): void {
+    if (
+      this.store &&
+      this.doc.oplogVersion().compare(this.persistedVersion) !== 0
+    ) {
+      this.store
+        .append(
+          this.doc.export({ from: this.persistedVersion, mode: 'update' })
+        )
+        .catch(console.error);
+    }
+
+    this.store?.close();
+    this.store = undefined;
   }
 
   follow(peer: string | undefined): void {
@@ -245,36 +277,23 @@ export class Session extends Store<Snapshot> {
   }
 
   private async load(): Promise<void> {
-    try {
-      const store = await DocumentStore.open(this.documentId);
+    const updates = await this.openStore();
 
-      const updates = await store.load();
-
-      if (this.destroyed) {
-        store.close();
-        return;
-      }
-
-      if (updates.length > 0) {
-        this.doc.importBatch(updates);
-      }
-
-      this.persistedVersion = this.doc.oplogVersion();
-
-      if (updates.length >= COMPACTION_THRESHOLD) {
-        await store.compact(this.doc.export({ mode: 'snapshot' }));
-      }
-
-      this.store = store;
-
-      this.doc.subscribe(() => void this.persist());
-
-      this.update({ ready: this.isNew || updates.length > 0, saved: true });
-    } catch (error) {
-      console.error(error);
-
-      this.update({ ready: this.isNew });
+    if (this.destroyed) {
+      return;
     }
+
+    if (this.initial) {
+      this.text.insert(0, this.initial);
+      this.doc.commit({ origin: 'initial' });
+      this.sign();
+      this.undoManager.clear();
+    }
+
+    this.update({
+      ready: this.initial !== undefined || updates > 0,
+      saved: this.store !== undefined,
+    });
   }
 
   nameVersion(name: string, frontiers: OpId[], id = newDocumentId()): void {
@@ -297,6 +316,39 @@ export class Session extends Store<Snapshot> {
       return this.doc.getCursorPos(Cursor.decode(cursor))?.offset;
     } catch {
       return undefined;
+    }
+  }
+
+  private async openStore(): Promise<number> {
+    try {
+      const store = await DocumentStore.open(this.documentId);
+
+      const updates = await store.load();
+
+      if (this.destroyed) {
+        store.close();
+        return 0;
+      }
+
+      if (updates.length > 0) {
+        this.doc.importBatch(updates);
+      }
+
+      this.persistedVersion = this.doc.oplogVersion();
+
+      if (updates.length >= COMPACTION_THRESHOLD) {
+        await store.compact(this.doc.export({ mode: 'snapshot' }));
+      }
+
+      this.store = store;
+
+      this.doc.subscribe(() => void this.persist());
+
+      return updates.length;
+    } catch (error) {
+      console.error(error);
+
+      return 0;
     }
   }
 

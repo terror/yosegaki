@@ -73,6 +73,15 @@ impl Presence {
     }
   }
 
+  pub(crate) fn people(&self) -> BTreeSet<Person> {
+    self
+      .store
+      .get_all_states()
+      .values()
+      .filter_map(Person::from_value)
+      .collect()
+  }
+
   pub(crate) fn remove(&mut self, id: u64) -> Vec<Vec<u8>> {
     self.members.remove(&id);
 

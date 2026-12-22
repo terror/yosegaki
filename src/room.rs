@@ -181,6 +181,10 @@ impl Room {
     })
   }
 
+  pub(crate) fn people(&self) -> BTreeSet<Person> {
+    self.state.lock().unwrap().presence.people()
+  }
+
   pub(crate) async fn update(
     &self,
     batch_id: BatchId,
