@@ -260,3 +260,12 @@ test.each<[string, Command, string, string]>([
 
   view.destroy();
 });
+
+test.each([
+  ['Tab', '| ^ |  |'],
+  ['Enter', '|  | ^ |'],
+])('%s widens a ragged table', (key, row) => {
+  expect(press('| a |\n| --- |\n| b | c^ |', key)).toBe(
+    `| a |  |\n| --- | --- |\n| b | c |\n${row}`
+  );
+});

@@ -62,5 +62,8 @@
     "oxlint-tsgolint": "^7.1.2000",
     "typescript": "^7.1.2",
     "vite": "^8.4.5"
+  },
+  "patchedDependencies": {
+    "loro-websocket@0.6.2": "patches/loro-websocket@0.6.2.patch"
   }
 }

@@ -1,0 +1,135 @@
+diff --git a/dist/client/index.js b/dist/client/index.js
+index b89e681952b7aebe9460eb6e893c3298d517a883..b529ce4461adc22370301b0b33074b6d5f1db06b 100644
+--- a/dist/client/index.js
++++ b/dist/client/index.js
+@@ -56,6 +56,7 @@ var LoroWebsocketClient = class {
+ 		this.socketListeners = /* @__PURE__ */ new WeakMap();
+ 		this.pingWaiters = [];
+ 		this.missedPongs = 0;
++		this.lastBufferedAmount = 0;
+ 		this.shouldReconnect = true;
+ 		this.reconnectAttempts = 0;
+ 		this.offline = false;
+@@ -215,6 +216,9 @@ var LoroWebsocketClient = class {
+ 		this.ws = ws;
+ 		if (current && current !== ws) this.detachSocketListeners(current);
+ 		this.attachSocketListeners(ws);
++		setTimeout(() => {
++			if (this.ws === ws && ws.readyState === WebSocket.CONNECTING) this.abandonSocket("connect_timeout");
++		}, 15e3);
+ 		ws.binaryType = "arraybuffer";
+ 		return this.connectedPromise;
+ 	}
+@@ -258,8 +262,30 @@ var LoroWebsocketClient = class {
+ 		this.startPingTimer();
+ 		this.resolveConnected?.();
+ 		this.rejoinActiveRooms();
++		this.resendPendingJoins();
+ 		this.flushQueuedJoins();
+ 	}
++	resendPendingJoins() {
++		this.queuedJoins = [];
++		for (const pending of this.pendingRooms.values()) if (!pending.isRejoin) this.sendJoinRequest(pending);
++	}
++	sendJoinRequest({ adaptor, auth, reject, roomId }) {
++		const id = adaptor.crdtType + roomId;
++		this.resolveAuth(auth).then((authValue) => {
++			this.sendJoinPayload(encode({
++				type: MessageType.JoinRequest,
++				crdt: adaptor.crdtType,
++				roomId,
++				auth: authValue,
++				version: adaptor.getVersion()
++			}));
++		}).catch((err) => {
++			const error = err instanceof Error ? err : new Error(String(err));
++			this.emitRoomStatus(id, RoomJoinStatus.Error);
++			reject(error);
++			this.cleanupRoom(roomId, adaptor.crdtType);
++		});
++	}
+ 	onSocketError(ws, _event) {
+ 		if (ws !== this.ws) this.detachSocketListeners(ws);
+ 		this.emitError(/* @__PURE__ */ new Error("WebSocket error"));
+@@ -298,6 +324,7 @@ var LoroWebsocketClient = class {
+ 	}
+ 	async onSocketMessage(ws, event) {
+ 		if (ws !== this.ws) return;
++		this.noteProgress();
+ 		try {
+ 			if (typeof event.data === "string") {
+ 				if (event.data === "ping") {
+@@ -443,24 +470,31 @@ var LoroWebsocketClient = class {
+ 			}
+ 		}
+ 	}
++	noteProgress() {
++		this.missedPongs = 0;
++		if (this.awaitingPongSince != null) this.awaitingPongSince = Date.now();
++	}
++	startFragmentTimer() {
++		return setTimeout(() => this.abandonSocket("fragment_timeout"), 3e4);
++	}
++	abandonSocket(reason) {
++		const ws = this.ws;
++		if (!ws) return;
++		try {
++			ws.close(3002, reason);
++		} catch {}
++		this.onSocketClose(ws, {
++			code: 3002,
++			reason
++		});
++		if (this.ws === ws) this.ws = void 0;
++	}
+ 	handleFragmentHeader(msg) {
+ 		const roomIdStr = msg.roomId;
+ 		const batchKey = `${msg.crdt}-${roomIdStr}-${msg.batchId}`;
+ 		const existing = this.fragmentBatches.get(batchKey);
+ 		if (existing) clearTimeout(existing.timeoutId);
+-		const timeoutId = setTimeout(() => {
+-			this.fragmentBatches.delete(batchKey);
+-			try {
+-				const payload = encode({
+-					type: MessageType.Ack,
+-					crdt: msg.crdt,
+-					roomId: msg.roomId,
+-					refId: msg.batchId,
+-					status: UpdateStatusCode.FragmentTimeout
+-				});
+-				this.safeSend(this.ws, payload, "fragment-timeout-ack");
+-			} catch {}
+-		}, 1e4);
++		const timeoutId = this.startFragmentTimer();
+ 		this.fragmentBatches.set(batchKey, {
+ 			header: msg,
+ 			fragments: /* @__PURE__ */ new Map(),
+@@ -476,6 +510,8 @@ var LoroWebsocketClient = class {
+ 			return;
+ 		}
+ 		batch.fragments.set(msg.index, msg.fragment);
++		clearTimeout(batch.timeoutId);
++		batch.timeoutId = this.startFragmentTimer();
+ 		if (batch.fragments.size === batch.header.fragmentCount) {
+ 			clearTimeout(batch.timeoutId);
+ 			this.fragmentBatches.delete(batchKey);
+@@ -896,15 +932,14 @@ var LoroWebsocketClient = class {
+ 		this.pingTimer = setInterval(() => {
+ 			const now = Date.now();
+ 			const timeoutMs = Math.max(1, this.ops.pingTimeoutMs ?? 1e4);
++			const buffered = this.ws?.bufferedAmount ?? 0;
++			if (buffered < this.lastBufferedAmount) this.noteProgress();
++			this.lastBufferedAmount = buffered;
+ 			if (this.awaitingPongSince != null && now - this.awaitingPongSince > timeoutMs) {
+ 				this.missedPongs += 1;
+ 				this.awaitingPongSince = now;
+ 				if (this.missedPongs >= 2) {
+-					try {
+-						this.ws?.close(1001, "ping_timeout");
+-					} catch (err) {
+-						this.logCbError("pingTimer close", err);
+-					}
++					this.abandonSocket("ping_timeout");
+ 					return;
+ 				}
+ 			}

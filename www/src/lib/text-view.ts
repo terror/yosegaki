@@ -16,6 +16,14 @@ const EDITOR = 'editor';
 
 export const synced = Annotation.define<boolean>();
 
+const keepSelection = EditorState.transactionFilter.of((transaction) => {
+  const { from, to } = transaction.newSelection.main;
+
+  return from > to
+    ? [transaction, { selection: { anchor: from }, sequential: true }]
+    : transaction;
+});
+
 type Source = {
   doc: LoroDoc;
   text: LoroText;
@@ -76,6 +84,7 @@ export function createTextView(
           }
         }),
         extensions,
+        keepSelection,
         readOnly
           ? [
               EditorState.readOnly.of(true),

@@ -1,11 +1,12 @@
 import { newDocumentId } from '@/lib/document-id';
 import { Draft } from '@/lib/draft';
 import type { Hunk } from '@/lib/hunks';
+import { Locations } from '@/lib/locations';
 import { commitMetadata } from '@/lib/metadata';
 import { parsePerson, type Person } from '@/lib/person';
 import { Previews } from '@/lib/previews';
 import { Store } from '@/lib/store';
-import { Cursor, type LoroDoc, type LoroMap, type LoroText } from 'loro-crdt';
+import type { LoroDoc, LoroMap, LoroText } from 'loro-crdt';
 
 const REFRESH_DELAY = 100;
 
@@ -116,6 +117,8 @@ export class Review extends Store<ReviewSnapshot> {
 
   private readonly comments: LoroMap;
 
+  private readonly locations: Locations;
+
   private readonly previews: Previews;
 
   private readonly replies: LoroMap;
@@ -143,6 +146,7 @@ export class Review extends Store<ReviewSnapshot> {
     });
 
     this.comments = doc.getMap('comments');
+    this.locations = new Locations(doc);
     this.previews = new Previews(doc);
     this.replies = doc.getMap('replies');
     this.suggestions = doc.getMap('suggestions');
@@ -271,18 +275,15 @@ export class Review extends Store<ReviewSnapshot> {
     commitMetadata(this.doc);
   }
 
-  private locate({ end, start }: Anchor): Span {
+  private locate({ end, start }: Anchor, source: string): Span {
     try {
-      const first = this.doc.getCursorPos(Cursor.decode(start));
-      const last = this.doc.getCursorPos(Cursor.decode(end));
+      const first = this.locations.locate(start);
+      const last = this.locations.locate(end);
 
       if (first && last) {
-        const width =
-          (this.text.toString().codePointAt(last.offset) ?? 0) > 0xff_ff
-            ? 2
-            : 1;
+        const width = (source.codePointAt(last.offset) ?? 0) > 0xff_ff ? 2 : 1;
 
-        const to = last.update ? last.offset : last.offset + width;
+        const to = last.deleted ? last.offset : last.offset + width;
 
         return { from: Math.min(first.offset, to), to };
       }
@@ -297,6 +298,8 @@ export class Review extends Store<ReviewSnapshot> {
     clearTimeout(this.timeout);
 
     this.timeout = undefined;
+
+    const source = this.text.toString();
 
     const replies = records(this.replies)
       .flatMap(([id, value]) => {
@@ -314,7 +317,7 @@ export class Review extends Store<ReviewSnapshot> {
           ? [
               {
                 ...comment,
-                ...this.locate(anchor),
+                ...this.locate(anchor, source),
                 quote: anchor.quote,
                 replies: replies.filter((reply) => reply.comment === id),
                 resolved: value.resolved === true,
@@ -348,7 +351,7 @@ export class Review extends Store<ReviewSnapshot> {
     this.update({
       comments,
       composing: this.anchor && {
-        ...this.locate(this.anchor),
+        ...this.locate(this.anchor, source),
         quote: this.anchor.quote,
       },
       suggestions,

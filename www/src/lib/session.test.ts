@@ -5,6 +5,7 @@ import { settings } from '@/lib/settings';
 import { waitFor } from '@testing-library/react';
 import { expect, setSystemTime, spyOn, test } from 'bun:test';
 import { EphemeralStore } from 'loro-crdt';
+import { tryDecode } from 'loro-protocol';
 
 const person = { animal: 'otter', color: 'blue', name: 'foo' } as const;
 
@@ -225,4 +226,47 @@ test('quiet people rest and can be hidden', () => {
   session.setAlone(false);
   session.destroy();
   setSystemTime();
+});
+
+test('interrupted joins are retried', async () => {
+  const joins: (string | undefined)[][] = [];
+
+  const server = Bun.serve({
+    fetch: (request, server) =>
+      server.upgrade(request) ? undefined : new Response(),
+    port: 0,
+    websocket: {
+      message(socket, message) {
+        if (typeof message === 'string') {
+          return;
+        }
+
+        joins.at(-1)?.push(tryDecode(message)?.crdt);
+
+        if (joins.length === 1) {
+          socket.close();
+        }
+      },
+      open() {
+        joins.push([]);
+      },
+    },
+  });
+
+  const session = new Session(
+    newDocumentId(),
+    person,
+    `ws://127.0.0.1:${server.port}`
+  );
+
+  await waitFor(
+    () => {
+      expect(joins[1]).toEqual(['%LOR', '%EPH']);
+    },
+    { timeout: 4000 }
+  );
+
+  session.destroy();
+
+  await server.stop(true);
 });

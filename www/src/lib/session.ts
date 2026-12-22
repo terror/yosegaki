@@ -2,6 +2,7 @@ import { Client } from '@/lib/client';
 import { isViewOnly, newDocumentId } from '@/lib/document-id';
 import { DocumentStore } from '@/lib/document-store';
 import { isGone } from '@/lib/documents';
+import { Locations } from '@/lib/locations';
 import { CHANGE_MERGE_SECONDS, commitMetadata, METADATA } from '@/lib/metadata';
 import { type Person, parsePerson } from '@/lib/person';
 import { Review } from '@/lib/review';
@@ -12,7 +13,6 @@ import { parseVersion, type Version } from '@/lib/versions';
 import { type Greeting, parseWave, type Wave, Waves } from '@/lib/waves';
 import { LoroAdaptor, LoroEphemeralAdaptor } from 'loro-adaptors/loro';
 import {
-  Cursor,
   EphemeralStore,
   LoroDoc,
   type OpId,
@@ -31,6 +31,12 @@ const ALONE_KEY = 'just-me';
 const COMPACTION_THRESHOLD = 64;
 
 const HEARTBEAT_INTERVAL = 60_000;
+
+const INVALID_MESSAGE = 1008;
+
+const PING_INTERVAL = 10_000;
+
+const PING_TIMEOUT = 5000;
 
 const PRESENCE_TIMEOUT = 300_000;
 
@@ -101,6 +107,8 @@ export class Session extends Store<Snapshot> {
   private destroyed = false;
 
   private readonly heartbeat: ReturnType<typeof setInterval>;
+
+  private readonly locations = new Locations(this.doc);
 
   private persisting = false;
 
@@ -210,7 +218,12 @@ export class Session extends Store<Snapshot> {
       this.publish();
     }, HEARTBEAT_INTERVAL);
 
-    this.client = new Client({ url });
+    this.client = new Client({
+      pingIntervalMs: PING_INTERVAL,
+      pingTimeoutMs: PING_TIMEOUT,
+      reconnect: { fatalCloseCodes: [INVALID_MESSAGE] },
+      url,
+    });
 
     this.client.onStatusChange((status) => {
       if (
@@ -429,7 +442,7 @@ export class Session extends Store<Snapshot> {
 
   private offset(cursor: Uint8Array): number | undefined {
     try {
-      return this.doc.getCursorPos(Cursor.decode(cursor))?.offset;
+      return this.locations.locate(cursor)?.offset;
     } catch {
       return undefined;
     }

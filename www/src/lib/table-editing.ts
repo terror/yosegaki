@@ -272,7 +272,11 @@ function dispatch(
   view: EditorView,
   changes: ChangeSpec,
   anchor: number,
-  { insert = '', offset = 0 } = {}
+  {
+    insert = '',
+    offset = 0,
+    side = insert ? -1 : 1,
+  }: { insert?: string; offset?: number; side?: number } = {}
 ): true {
   const { state } = view;
 
@@ -282,8 +286,7 @@ function dispatch(
     scrollIntoView: true,
     selection: {
       anchor:
-        state.changes(changes).mapPos(anchor, insert ? -1 : 1) +
-        (insert ? offset : 0),
+        state.changes(changes).mapPos(anchor, side) + (insert ? offset : 0),
     },
     userEvent: 'input',
   });
@@ -315,13 +318,15 @@ function tidy(view: EditorView): Place | undefined {
     return undefined;
   }
 
-  const { delimiter, rows } = place.table;
+  const rows = allRows(place.table);
 
-  const columns = delimiter.cells.length;
+  const columns = Math.max(...rows.map(({ cells }) => cells.length));
 
-  const changes = [delimiter, ...rows].flatMap(
-    ({ cells, closed, from, opened, to }): ChangeSpec[] => {
-      const missing = '  |'.repeat(Math.max(0, columns - cells.length));
+  const changes = rows.flatMap(
+    ({ cells, closed, from, opened, to }, index): ChangeSpec[] => {
+      const missing = (index === 0 ? ` ${RULES.none} |` : '  |').repeat(
+        columns - cells.length
+      );
 
       const end = (closed ? '' : ' |') + missing;
 
@@ -333,7 +338,11 @@ function tidy(view: EditorView): Place | undefined {
   );
 
   if (changes.length > 0) {
-    dispatch(view, changes, view.state.selection.main.head);
+    const { head } = view.state.selection.main;
+
+    dispatch(view, changes, head, {
+      side: rows.some(({ to }) => to === head) ? -1 : 1,
+    });
   }
 
   return placeAt(view.state);
@@ -357,7 +366,7 @@ function columnCells(table: Table, column: number): Cell[] {
   return allRows(table).flatMap(({ cells }) => cells.slice(column, column + 1));
 }
 
-export function addRow(side: Side): Command {
+export function addRow(side: Side, start = false): Command {
   return tableCommand((view, { column, row, table }) => {
     const text = blankRow(table.delimiter.cells.length);
 
@@ -371,13 +380,13 @@ export function addRow(side: Side): Command {
 
     return dispatch(view, { from: position, insert }, position, {
       insert,
-      offset: blankOffset(column) + (above ? 0 : 1),
+      offset: blankOffset(start ? 0 : column) + (above ? 0 : 1),
     });
   });
 }
 
 export function addColumn(side: Side): Command {
-  return tableCommand((view, { column, table }) => {
+  return tableCommand((view, { cell, column, table }) => {
     const changes = allRows(table).flatMap((row) => {
       const cell = row.cells.at(column);
 
@@ -389,8 +398,6 @@ export function addColumn(side: Side): Command {
           : [{ from: cell.slot.to, insert: `|${text}` }]
         : [];
     });
-
-    const { cell } = placeAt(view.state)!;
 
     return side === 'before'
       ? dispatch(view, changes, cell.slot.from, { insert: '  |', offset: 1 })
@@ -590,7 +597,7 @@ const finishTable: Command = (view) => {
   });
 };
 
-function leave(view: EditorView, { table }: Place, forward: boolean): true {
+function leave(view: EditorView, table: Span, forward: boolean): true {
   const { doc } = view.state;
 
   const outside = forward ? table.to + 1 : table.from - 1;
@@ -640,7 +647,7 @@ const enter: Command = (view) => {
     userEvent: 'delete',
   });
 
-  return leave(view, placeAt(view.state, from - 1)!, true);
+  return leave(view, { from: table.from, to: from - 1 }, true);
 };
 
 function isBlankSpan(doc: Text, { from, to }: Span): boolean {
@@ -660,7 +667,7 @@ function step(forward: boolean): Command {
     const next = cells.at(cells.indexOf(place.cell) + (forward ? 1 : -1));
 
     if (forward && !next) {
-      return addRowAtStart(view);
+      return addRow('after', true)(view);
     }
 
     return cells[0] === place.cell && !forward
@@ -668,14 +675,6 @@ function step(forward: boolean): Command {
       : select(view, next!.content.to);
   };
 }
-
-const addRowAtStart: Command = (view) => {
-  addRow('after')(view);
-
-  const { row, table } = placeAt(view.state)!;
-
-  return select(view, table.rows[row].cells[0].content.to);
-};
 
 function visualRow(view: EditorView, position: number): number | undefined {
   return view.coordsAtPos(position)?.top;
@@ -736,7 +735,7 @@ function moveVertically(forward: boolean): Command {
     const outside = forward ? table.to + 1 : table.from - 1;
 
     return outside < 0 || outside > doc.length
-      ? leave(view, place, forward)
+      ? leave(view, table, forward)
       : select(view, positionNear(view, outside, x));
   };
 }

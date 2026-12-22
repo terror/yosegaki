@@ -53,6 +53,10 @@ export function isWithin(position: number, { from, to }: Span): boolean {
 function readContent(text: string, offset: number, head: number): Span {
   const blank = text.trim() === '';
 
+  if (blank && isWithin(head, { from: offset, to: offset + text.length })) {
+    return { from: head, to: head };
+  }
+
   const from =
     offset +
     (blank ? Math.min(1, text.length) : text.length - text.trimStart().length);
