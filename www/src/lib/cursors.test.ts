@@ -1,4 +1,10 @@
-import { chooseFlag, chooseMotion, cursors, setCursors } from '@/lib/cursors';
+import {
+  chooseFlag,
+  chooseLean,
+  chooseMotion,
+  cursors,
+  setCursors,
+} from '@/lib/cursors';
 import type { RemoteCursor } from '@/lib/session';
 import { EditorView } from '@codemirror/view';
 import { waitFor } from '@testing-library/react';
@@ -34,6 +40,23 @@ test.each([
   ['before', { ...place, crowded: true, starting: true }],
 ] as const)('names go %s', (flag, place) => {
   expect(chooseFlag(place)).toBe(flag);
+});
+
+test.each([
+  ['none', []],
+  ['none', [place]],
+  ['none', [{ ...place, left: 190 }]],
+  ['none', [{ ...place, left: 120, top: 128 }]],
+  ['left', [{ ...place, left: 20 }]],
+  [
+    'right',
+    [
+      { ...place, left: 20 },
+      { ...place, left: 120 },
+    ],
+  ],
+] as const)('carets lean %s', (lean, others) => {
+  expect(chooseLean(place, [...others])).toBe(lean);
 });
 
 test('each person keeps one caret', async () => {

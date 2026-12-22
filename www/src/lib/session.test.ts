@@ -140,6 +140,50 @@ test('refused changes are reported', async () => {
   request.mockRestore();
 });
 
+test('people greet each other', () => {
+  const session = new Session(newDocumentId(), person, 'ws://127.0.0.1:1');
+
+  const store = new EphemeralStore();
+
+  const wave = (id: string) => {
+    store.set('0', {
+      color: 'green',
+      name: 'bar',
+      wave: { id, to: session.doc.peerIdStr },
+    });
+    session.presence.apply(store.encodeAll());
+  };
+
+  wave('foo');
+
+  expect(session.getSnapshot().greeting).toEqual({
+    id: 'foo',
+    peer: '0',
+    stage: 'received',
+  });
+
+  session.greet('0');
+
+  expect(session.getSnapshot().greeting?.stage).toBe('met');
+
+  session.greet('0');
+
+  expect(session.getSnapshot().greeting?.stage).toBe('sent');
+  expect(session.presence.get(session.doc.peerIdStr)).toMatchObject({
+    wave: { id: session.getSnapshot().greeting?.id, to: '0' },
+  });
+
+  wave('bar');
+
+  expect(session.getSnapshot().greeting?.stage).toBe('met');
+
+  session.dismiss();
+
+  expect(session.getSnapshot().greeting).toBeUndefined();
+
+  session.destroy();
+});
+
 test('quiet people rest and can be hidden', () => {
   const session = new Session(newDocumentId(), person, 'ws://127.0.0.1:1');
 

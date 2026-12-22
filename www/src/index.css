@@ -250,6 +250,40 @@
     }
   }
 
+  @keyframes burst {
+    0% {
+      opacity: 1;
+      transform: scale(0.55);
+    }
+
+    60% {
+      opacity: 1;
+    }
+
+    100% {
+      opacity: 0;
+      transform: scale(1.15);
+    }
+  }
+
+  @keyframes hop {
+    30% {
+      translate: 0 -5px;
+    }
+  }
+
+  @keyframes wave {
+    20%,
+    60% {
+      rotate: -16deg;
+    }
+
+    40%,
+    80% {
+      rotate: 13deg;
+    }
+  }
+
   @keyframes peek {
     from {
       transform: translateY(100%);
@@ -382,6 +416,76 @@
 
     & .a-head {
       transition: transform 700ms ease-in-out;
+    }
+  }
+}
+
+@utility greeting {
+  & [data-part='paw'] {
+    bottom: -10px;
+    height: 66px;
+    position: absolute;
+    transform: translateY(80px);
+    transform-origin: 50% 100%;
+    width: 36px;
+  }
+
+  & [data-side='left'] {
+    left: 89px;
+  }
+
+  & [data-side='right'] {
+    right: 89px;
+  }
+
+  &[data-stage='received'] [data-side='left'],
+  &[data-stage='sent'] [data-side='right'] {
+    transform: none;
+  }
+
+  &[data-stage='met'] [data-side='left'] {
+    transform: translate(10px, -13px) rotate(6deg);
+  }
+
+  &[data-stage='met'] [data-side='right'] {
+    transform: translate(-10px, -13px) rotate(-6deg);
+  }
+
+  & [data-part='burst'] {
+    fill: none;
+    height: 50px;
+    left: 98px;
+    opacity: 0;
+    overflow: visible;
+    position: absolute;
+    stroke: currentcolor;
+    stroke-linecap: round;
+    stroke-width: 3;
+    top: 14px;
+    transform-origin: 30px 34px;
+    width: 60px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    & [data-part='paw'] {
+      transition: transform 450ms var(--ease-pop) 120ms;
+
+      @starting-style {
+        transform: translateY(80px);
+      }
+    }
+
+    &[data-stage='received'] [data-side='left'],
+    &[data-stage='sent'] [data-side='right'] {
+      animation: wave 900ms ease-in-out 300ms;
+    }
+
+    &[data-stage='met'] [data-part='burst'] {
+      animation: burst 500ms ease-out 280ms;
+    }
+
+    &[data-stage='met'] .animal:not([data-part]) {
+      animation: hop 500ms var(--ease-pop) 300ms;
     }
   }
 }

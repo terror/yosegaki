@@ -8,6 +8,7 @@ import { Review } from '@/lib/review';
 import { readStorage, writeStorage } from '@/lib/storage';
 import { Store } from '@/lib/store';
 import { parseVersion, type Version } from '@/lib/versions';
+import { type Greeting, parseWave, type Wave, Waves } from '@/lib/waves';
 import { LoroAdaptor, LoroEphemeralAdaptor } from 'loro-adaptors/loro';
 import {
   Cursor,
@@ -55,6 +56,7 @@ export type Snapshot = {
   following: string | undefined;
   full: boolean;
   gone: boolean;
+  greeting: Greeting | undefined;
   participants: Participant[];
   ready: boolean;
   resting: ReadonlySet<string>;
@@ -129,6 +131,10 @@ export class Session extends Store<Snapshot> {
 
   readonly viewing: boolean;
 
+  private wave: Wave | undefined;
+
+  private readonly waves = new Waves();
+
   constructor(
     readonly documentId: string,
     private person: Person,
@@ -142,6 +148,7 @@ export class Session extends Store<Snapshot> {
       following: undefined,
       full: false,
       gone: false,
+      greeting: undefined,
       participants: [],
       ready: false,
       resting: new Set(),
@@ -181,15 +188,18 @@ export class Session extends Store<Snapshot> {
     this.presence.subscribe(() => {
       const participants = this.participants();
 
-      const { following } = this.snapshot;
+      const { following, greeting } = this.snapshot;
+
+      const isHere = (person: string | undefined) =>
+        participants.some(({ peer }) => peer === person);
 
       this.update({
-        following: participants.some(({ peer }) => peer === following)
-          ? following
-          : undefined,
+        following: isHere(following) ? following : undefined,
+        greeting: isHere(greeting?.peer) ? greeting : undefined,
         participants,
       });
 
+      this.receive();
       this.settle();
     });
 
@@ -355,10 +365,30 @@ export class Session extends Store<Snapshot> {
     this.store = undefined;
   }
 
+  dismiss(): void {
+    this.update({ greeting: undefined });
+  }
+
   follow(peer: string | undefined): void {
     if (peer !== this.snapshot.following) {
       this.update({ following: peer });
     }
+  }
+
+  greet(peer: string): void {
+    const { greeting } = this.snapshot;
+
+    if (greeting?.peer === peer && greeting.stage === 'sent') {
+      return;
+    }
+
+    this.wave = { id: newDocumentId(), to: peer };
+
+    this.publish();
+
+    this.update({
+      greeting: { id: this.wave.id, peer, stage: this.waves.send(peer) },
+    });
   }
 
   private async load(): Promise<void> {
@@ -493,7 +523,22 @@ export class Session extends Store<Snapshot> {
       this.presence.set(this.doc.peerIdStr, {
         ...this.person,
         ...this.selection,
+        ...(this.wave && { wave: this.wave }),
       });
+    }
+  }
+
+  private receive(): void {
+    for (const { peer, value } of this.people()) {
+      const wave = parseWave(value.wave);
+
+      if (wave?.to === this.doc.peerIdStr) {
+        const stage = this.waves.receive(peer, wave.id);
+
+        if (stage && !this.snapshot.alone) {
+          this.update({ greeting: { id: wave.id, peer, stage } });
+        }
+      }
     }
   }
 
@@ -540,7 +585,7 @@ export class Session extends Store<Snapshot> {
 
   setAlone(alone: boolean): void {
     writeStorage(ALONE_KEY, alone);
-    this.update({ alone, following: undefined });
+    this.update({ alone, following: undefined, greeting: undefined });
   }
 
   setPerson(person: Person): void {

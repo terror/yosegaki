@@ -73,6 +73,21 @@ test('people write together', async () => {
 
   expect(bar.session.getSnapshot().following).toBe(foo.session.doc.peerIdStr);
 
+  foo.session.greet(bar.session.doc.peerIdStr);
+
+  await waitFor(() => {
+    expect(bar.session.getSnapshot().greeting).toMatchObject({
+      peer: foo.session.doc.peerIdStr,
+      stage: 'received',
+    });
+  });
+
+  bar.session.greet(foo.session.doc.peerIdStr);
+
+  await waitFor(() => {
+    expect(foo.session.getSnapshot().greeting?.stage).toBe('met');
+  });
+
   bar.type('bar\n');
 
   expect(bar.session.getSnapshot().following).toBeUndefined();

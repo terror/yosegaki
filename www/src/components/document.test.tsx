@@ -67,14 +67,21 @@ test('document', async () => {
 
   fireEvent.click(alone);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Follow bar' }));
+  fireEvent.click(screen.getByRole('button', { name: 'bar' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Wave' }));
+
+  expect(session.getSnapshot().greeting).toMatchObject({
+    peer: '0',
+    stage: 'sent',
+  });
+
+  act(() => {
+    session.dismiss();
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Follow' }));
 
   expect(session.getSnapshot().following).toBe('0');
-  expect(
-    screen
-      .getByRole('button', { name: 'Stop following bar' })
-      .getAttribute('aria-pressed')
-  ).toBe('true');
 
   fireEvent.keyDown(window, { key: 'Escape' });
 

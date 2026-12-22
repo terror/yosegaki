@@ -15,7 +15,7 @@ export function AnimalFigure({
   className?: string;
   color: Color;
   mood?: Mood;
-  style?: CSSProperties;
+  style?: CSSProperties & { '--look-x'?: number; '--look-y'?: number };
 }) {
   return (
     <svg

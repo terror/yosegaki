@@ -15,13 +15,7 @@ import { loadPerson, savePerson } from '@/lib/person';
 import type { Recent } from '@/lib/recents';
 import { cn } from '@/lib/utils';
 import { ArrowUpIcon, FileUpIcon, LinkIcon } from 'lucide-react';
-import {
-  type CSSProperties,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 const GAZE_LENGTH = 48;
 
@@ -122,13 +116,11 @@ export function Home({
                 className='size-16 motion-safe:animate-peek'
                 color={person.color}
                 mood={dragging ? 'happy' : 'awake'}
-                style={
-                  {
-                    '--look-x':
-                      Math.min(line.length, GAZE_LENGTH) / GAZE_LENGTH - 1,
-                    '--look-y': 1,
-                  } as CSSProperties
-                }
+                style={{
+                  '--look-x':
+                    Math.min(line.length, GAZE_LENGTH) / GAZE_LENGTH - 1,
+                  '--look-y': 1,
+                }}
               />
             </div>
             <input

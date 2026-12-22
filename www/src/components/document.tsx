@@ -36,6 +36,7 @@ import {
   FileCodeIcon,
   FilePenIcon,
   FileTextIcon,
+  HandIcon,
   HistoryIcon,
   ImageIcon,
   LinkIcon,
@@ -143,6 +144,7 @@ export default function Document({
     editedAt,
     following,
     gone,
+    greeting,
     participants,
     ready,
     resting,
@@ -233,6 +235,10 @@ export default function Document({
   const lead = (/\.(?= )/.exec(message)?.index ?? message.length) + 1;
 
   const self = participants.find(({ self }) => self);
+
+  const dismiss = () => {
+    session.dismiss();
+  };
 
   const toggleAlone = () => {
     session.setAlone(!alone);
@@ -353,17 +359,31 @@ export default function Document({
   const actions: Action[] = [
     ...participants
       .filter(({ self }) => !self && !alone)
-      .map(({ name, peer }) => {
+      .flatMap(({ name, peer }) => {
         const followed = peer === following;
 
-        return {
-          icon: followed ? EyeOffIcon : EyeIcon,
-          key: peer,
-          label: `${followed ? 'Stop following' : 'Follow'} ${name}`,
-          run: () => {
-            follow(followed ? undefined : peer);
+        return [
+          {
+            icon: followed ? EyeOffIcon : EyeIcon,
+            key: peer,
+            label: `${followed ? 'Stop following' : 'Follow'} ${name}`,
+            run: () => {
+              follow(followed ? undefined : peer);
+            },
           },
-        };
+          ...(viewing
+            ? []
+            : [
+                {
+                  icon: HandIcon,
+                  key: `wave-${peer}`,
+                  label: `Wave to ${name}`,
+                  run: () => {
+                    session.greet(peer);
+                  },
+                },
+              ]),
+        ];
       }),
     ...(accompanied
       ? [
@@ -499,8 +519,13 @@ export default function Document({
           <Avatars
             alone={alone}
             following={following}
+            greeting={greeting}
+            onDismiss={dismiss}
             onFollow={follow}
             onRename={rename}
+            onWave={(peer) => {
+              session.greet(peer);
+            }}
             participants={participants}
             resting={resting}
           />

@@ -18,6 +18,8 @@ const GLIDE_LINES = 1.5;
 
 const GLIDE_WIDTH = 240;
 
+const LEAN_WIDTH = 90;
+
 const REACH = 14;
 
 const TYPING_WIDTH = 32;
@@ -34,9 +36,25 @@ type Place = {
 
 type Flag = 'after' | 'before' | 'left' | 'right';
 
+type Lean = 'left' | 'none' | 'right';
+
 type Motion = 'glide' | 'land' | 'snap' | 'type';
 
 export const setCursors = StateEffect.define<RemoteCursor[]>();
+
+export function chooseLean(place: Place, others: Place[]): Lean {
+  const [nearest] = others
+    .filter(({ top }) => Math.abs(top - place.top) < place.height / 2)
+    .map(({ left }) => left - place.left)
+    .filter((across) => across !== 0 && Math.abs(across) < LEAN_WIDTH)
+    .toSorted((a, b) => Math.abs(a) - Math.abs(b));
+
+  if (nearest === undefined) {
+    return 'none';
+  }
+
+  return nearest > 0 ? 'right' : 'left';
+}
 
 export function chooseMotion(
   from: Place | undefined,
@@ -149,6 +167,10 @@ class Caret {
     dataset.person = color;
 
     this.flag.textContent = name;
+  }
+
+  lean(lean: Lean): void {
+    this.dom.dataset.lean = lean;
   }
 
   private land(): void {
@@ -286,6 +308,17 @@ class Carets implements PluginValue {
 
       caret.draw(cursor);
       caret.move(place, this.moved.has(peer));
+
+      if (place) {
+        caret.lean(
+          chooseLean(
+            place,
+            places.flatMap(([other, place]) =>
+              place && other.peer !== peer ? [place] : []
+            )
+          )
+        );
+      }
     }
 
     this.moved.clear();
@@ -353,6 +386,8 @@ const theme = EditorView.baseTheme({
       right: '13px',
       transformOrigin: '100% 70%',
     },
+    '&[data-lean="left"] .cm-caret-figure': { rotate: '-12deg' },
+    '&[data-lean="right"] .cm-caret-figure': { rotate: '12deg' },
     '&[data-mood="dozing"] .cm-caret-line': { opacity: '0.4' },
     '&[data-motion="glide"]': {
       transition: 'transform 400ms var(--ease-glide)',
@@ -370,7 +405,8 @@ const theme = EditorView.baseTheme({
     position: 'absolute',
     top: '-18px',
     transformOrigin: '50% 100%',
-    transition: 'transform 250ms var(--ease-glide)',
+    transition:
+      'rotate 450ms var(--ease-pop), transform 250ms var(--ease-glide)',
     width: '20px',
   },
   '.cm-caret-flag': {
