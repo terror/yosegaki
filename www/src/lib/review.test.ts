@@ -4,9 +4,9 @@ import { waitFor } from '@testing-library/react';
 import { expect, test } from 'bun:test';
 import { LoroDoc } from 'loro-crdt';
 
-const bar: Person = { color: 'green', name: 'bar' };
+const bar: Person = { animal: 'otter', color: 'green', name: 'bar' };
 
-const foo: Person = { color: 'blue', name: 'foo' };
+const foo: Person = { animal: 'otter', color: 'blue', name: 'foo' };
 
 function create(person: Person, source: LoroDoc | string) {
   const doc = typeof source === 'string' ? new LoroDoc() : source.fork();

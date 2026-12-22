@@ -6,7 +6,16 @@ test('person is remembered', () => {
 });
 
 test('invalid people are rejected', () => {
-  expect(parsePerson({ color: 'blue', name: ' foo ' })).toEqual({
+  expect(parsePerson({ animal: 'owl', color: 'blue', name: ' foo ' })).toEqual({
+    animal: 'owl',
+    color: 'blue',
+    name: 'foo',
+  });
+  expect(
+    parsePerson({ animal: 'foo', color: 'blue', name: 'foo otter' })
+  ).toEqual({ animal: 'otter', color: 'blue', name: 'foo otter' });
+  expect(parsePerson({ color: 'blue', name: 'foo' })).toEqual({
+    animal: 'badger',
     color: 'blue',
     name: 'foo',
   });

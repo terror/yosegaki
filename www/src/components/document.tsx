@@ -42,6 +42,8 @@ import {
   MessageSquareIcon,
   PrinterIcon,
   Trash2Icon,
+  UserIcon,
+  UsersIcon,
 } from 'lucide-react';
 import {
   type ReactNode,
@@ -136,8 +138,17 @@ export default function Document({
 
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
 
-  const { editedAt, following, gone, participants, ready, title, versions } =
-    snapshot;
+  const {
+    alone,
+    editedAt,
+    following,
+    gone,
+    participants,
+    ready,
+    resting,
+    title,
+    versions,
+  } = snapshot;
 
   const { review, viewing } = session;
 
@@ -202,15 +213,30 @@ export default function Document({
 
   const name = title || (!ready && known?.title) || 'Untitled';
 
+  const accompanied = participants.some(({ self }) => !self);
+
+  const AloneIcon = alone ? UsersIcon : UserIcon;
+
+  const aloneLabel = alone ? 'Show everyone' : 'Just me';
+
+  const aloneHint = alone
+    ? 'Show everyone’s cursors'
+    : 'Hide everyone else’s cursors';
+
   const message =
     (viewing ? describeViewStatus(snapshot) : describeStatus(snapshot)) ||
     (draft && 'Suggesting. Others see this when you send it.') ||
     (followed && `Following ${followed.name}`) ||
+    (alone && accompanied && 'Just me. Others can still see your changes.') ||
     (viewing ? 'View only' : '');
 
   const lead = (/\.(?= )/.exec(message)?.index ?? message.length) + 1;
 
   const self = participants.find(({ self }) => self);
+
+  const toggleAlone = () => {
+    session.setAlone(!alone);
+  };
 
   const follow = (peer: string | undefined) => {
     session.follow(peer);
@@ -326,7 +352,7 @@ export default function Document({
 
   const actions: Action[] = [
     ...participants
-      .filter(({ self }) => !self)
+      .filter(({ self }) => !self && !alone)
       .map(({ name, peer }) => {
         const followed = peer === following;
 
@@ -339,6 +365,16 @@ export default function Document({
           },
         };
       }),
+    ...(accompanied
+      ? [
+          {
+            icon: AloneIcon,
+            key: 'alone',
+            label: aloneLabel,
+            run: toggleAlone,
+          },
+        ]
+      : []),
     ...(draft || viewing || !title
       ? []
       : [
@@ -461,11 +497,24 @@ export default function Document({
         </output>
         <div className='ml-auto flex shrink-0 items-center gap-1 sm:gap-2'>
           <Avatars
+            alone={alone}
             following={following}
             onFollow={follow}
             onRename={rename}
             participants={participants}
+            resting={resting}
           />
+          {accompanied && (
+            <Button
+              aria-pressed={alone}
+              className='aria-pressed:bg-accent max-sm:hidden'
+              onClick={toggleAlone}
+              title={aloneHint}
+              variant='ghost'
+            >
+              Just me
+            </Button>
+          )}
           {!draft && (
             <Button
               aria-label='Comments and suggestions'
@@ -522,6 +571,15 @@ export default function Document({
                 >
                   <HistoryIcon strokeWidth={1.75} />
                   Show history
+                </DropdownMenuItem>
+              )}
+              {accompanied && (
+                <DropdownMenuItem
+                  className='min-h-8 sm:hidden pointer-coarse:min-h-11'
+                  onClick={toggleAlone}
+                >
+                  <AloneIcon strokeWidth={1.75} />
+                  {aloneLabel}
                 </DropdownMenuItem>
               )}
               {exports.map((action) => (

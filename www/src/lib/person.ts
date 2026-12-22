@@ -1,3 +1,10 @@
+import {
+  type Animal,
+  animalFor,
+  animalName,
+  ANIMALS,
+  parseAnimal,
+} from '@/lib/animal';
 import { readStorage, writeStorage } from '@/lib/storage';
 
 export const COLORS = [
@@ -22,21 +29,6 @@ const ADJECTIVES = [
   'Warm',
 ];
 
-const ANIMALS = [
-  'Badger',
-  'Crane',
-  'Fox',
-  'Hare',
-  'Heron',
-  'Lynx',
-  'Marten',
-  'Otter',
-  'Owl',
-  'Robin',
-  'Seal',
-  'Wren',
-];
-
 export const MAX_NAME_LENGTH = 40;
 
 const STORAGE_KEY = 'person';
@@ -44,6 +36,7 @@ const STORAGE_KEY = 'person';
 export type Color = (typeof COLORS)[number];
 
 export type Person = {
+  animal: Animal;
   color: Color;
   name: string;
 };
@@ -57,7 +50,7 @@ export function parsePerson(value: unknown): Person | undefined {
     return undefined;
   }
 
-  const person: { color?: unknown; name?: unknown } = value;
+  const person: { animal?: unknown; color?: unknown; name?: unknown } = value;
 
   const color = COLORS.find((color) => color === person.color);
 
@@ -66,7 +59,9 @@ export function parsePerson(value: unknown): Person | undefined {
       ? person.name.trim().slice(0, MAX_NAME_LENGTH)
       : '';
 
-  return color && name ? { color, name } : undefined;
+  return color && name
+    ? { animal: parseAnimal(person.animal) ?? animalFor(name), color, name }
+    : undefined;
 }
 
 export function loadPerson(): Person {
@@ -76,9 +71,12 @@ export function loadPerson(): Person {
     return stored;
   }
 
+  const animal = pick(ANIMALS);
+
   const person = {
+    animal,
     color: pick(COLORS),
-    name: `${pick(ADJECTIVES)} ${pick(ANIMALS)}`,
+    name: `${pick(ADJECTIVES)} ${animalName(animal)}`,
   };
 
   savePerson(person);

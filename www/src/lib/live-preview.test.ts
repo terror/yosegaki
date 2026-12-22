@@ -122,19 +122,25 @@ test('syntax shows on the line being edited', () => {
 test('clicking a checkbox toggles the task', () => {
   const { view } = open('- foo\n  - [ ] bar');
 
-  const click = () => {
+  const checkbox = () => {
     forceParsing(view, view.state.doc.length, PARSE_TIMEOUT);
 
-    view.contentDOM.querySelector<HTMLInputElement>('.cm-checkbox')!.click();
+    return view.contentDOM.querySelector<HTMLInputElement>('.cm-checkbox')!;
+  };
+
+  const click = () => {
+    checkbox().click();
   };
 
   click();
 
   expect(view.state.doc.toString()).toBe('- foo\n  - [x] bar');
+  expect(checkbox().checked).toBe(true);
 
   click();
 
   expect(view.state.doc.toString()).toBe('- foo\n  - [ ] bar');
+  expect(checkbox().checked).toBe(false);
 
   view.destroy();
 });

@@ -103,7 +103,7 @@ export function Palette({
           {
             icon: UserIcon,
             key: 'rename',
-            label: 'Change your name',
+            label: 'Change your name or animal',
             run: onRename,
           },
         ]

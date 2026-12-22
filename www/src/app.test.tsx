@@ -24,7 +24,9 @@ test('documents can be started, found, and reopened', async () => {
     Object.assign(
       async () =>
         Promise.resolve(
-          Response.json({ foo: [{ color: 'green', name: 'bar' }] })
+          Response.json({
+            foo: [{ animal: 'otter', color: 'green', name: 'bar' }],
+          })
         ),
       { preconnect: () => {} }
     )
@@ -34,7 +36,7 @@ test('documents can be started, found, and reopened', async () => {
     Promise.resolve(
       new Session(
         documentId,
-        { color: 'blue', name: 'baz' },
+        { animal: 'otter', color: 'blue', name: 'baz' },
         'ws://127.0.0.1:1',
         initial,
         cursor
@@ -51,7 +53,7 @@ test('documents can be started, found, and reopened', async () => {
   fireEvent.keyDown(window, { ctrlKey: true, key: 'k' });
 
   fireEvent.click(
-    await screen.findByRole('option', { name: 'Change your name' })
+    await screen.findByRole('option', { name: 'Change your name or animal' })
   );
 
   fireEvent.change(await screen.findByLabelText('Name'), {
@@ -67,7 +69,7 @@ test('documents can be started, found, and reopened', async () => {
   });
 
   await waitFor(() => {
-    expect(recent.getByRole('link').textContent).toBe('foobar is hereB');
+    expect(recent.getByRole('link').textContent).toBe('foobar is here');
   });
 
   fireEvent.change(screen.getByLabelText('Title or first line'), {

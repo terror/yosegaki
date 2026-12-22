@@ -74,7 +74,7 @@ export function createEditor(parent: HTMLElement, session: Session) {
     return false;
   };
 
-  let { following } = session.getSnapshot();
+  let { alone, following, resting } = session.getSnapshot();
 
   const cursorEffects = (y: 'center' | 'nearest' = 'nearest') => {
     const cursors = session.cursors();
@@ -193,10 +193,16 @@ export function createEditor(parent: HTMLElement, session: Session) {
     }),
     review.subscribe(showMarks),
     session.subscribe(() => {
-      const { following: next } = session.getSnapshot();
+      const next = session.getSnapshot();
 
-      if (next !== following) {
-        following = next;
+      if (next.alone !== alone || next.resting !== resting) {
+        ({ alone, resting } = next);
+
+        view.dispatch({ effects: setCursors.of(session.cursors()) });
+      }
+
+      if (next.following !== following) {
+        ({ following } = next);
 
         if (following) {
           view.dispatch({ effects: cursorEffects('center') });

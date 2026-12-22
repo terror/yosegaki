@@ -1,22 +1,27 @@
+import { AnimalFigure } from '@/components/animal';
+import type { Mood } from '@/lib/animal';
 import type { Person } from '@/lib/person';
-import { personBackgrounds } from '@/lib/person-styles';
 import { cn } from '@/lib/utils';
 
 export function Avatar({
+  animal,
+  away = false,
   className,
   color,
-  name,
-}: Person & { className?: string }) {
+  mood,
+}: Pick<Person, 'animal' | 'color'> & {
+  away?: boolean;
+  className?: string;
+  mood?: Mood;
+}) {
   return (
     <span
       aria-hidden
-      className={cn(
-        'flex size-6.5 shrink-0 items-center justify-center rounded-full text-flag text-person-foreground',
-        personBackgrounds[color],
-        className
-      )}
+      className={cn('nook size-6.5', className)}
+      data-away={away || undefined}
+      data-person={color}
     >
-      {String.fromCodePoint(name.codePointAt(0)!).toUpperCase()}
+      <AnimalFigure animal={animal} color={color} mood={mood} />
     </span>
   );
 }

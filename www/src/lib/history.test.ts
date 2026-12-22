@@ -3,9 +3,9 @@ import { METADATA } from '@/lib/metadata';
 import { expect, test } from 'bun:test';
 import { LoroDoc, type PeerID } from 'loro-crdt';
 
-const bar = { color: 'green', name: 'bar' } as const;
+const bar = { animal: 'otter', color: 'green', name: 'bar' } as const;
 
-const foo = { color: 'blue', name: 'foo' } as const;
+const foo = { animal: 'otter', color: 'blue', name: 'foo' } as const;
 
 function edit(
   doc: LoroDoc,

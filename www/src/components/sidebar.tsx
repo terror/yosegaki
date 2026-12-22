@@ -97,11 +97,11 @@ export function Sidebar({
                   >
                     <span className='min-w-0 flex-1 truncate'>{title}</span>
                     {present.length > 0 && (
-                      <span className='flex'>
+                      <span className='flex gap-0.5'>
                         {present.slice(0, MAX_AVATARS).map((person) => (
                           <Avatar
                             {...person}
-                            className='size-5 text-[10px] ring-2 ring-sidebar not-first:-ml-1.5'
+                            className='size-5'
                             key={`${person.color} ${person.name}`}
                           />
                         ))}

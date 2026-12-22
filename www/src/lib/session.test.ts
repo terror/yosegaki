@@ -2,9 +2,10 @@ import { newDocumentId } from '@/lib/document-id';
 import { History } from '@/lib/history';
 import { Session } from '@/lib/session';
 import { waitFor } from '@testing-library/react';
-import { expect, spyOn, test } from 'bun:test';
+import { expect, setSystemTime, spyOn, test } from 'bun:test';
+import { EphemeralStore } from 'loro-crdt';
 
-const person = { color: 'blue', name: 'foo' } as const;
+const person = { animal: 'otter', color: 'blue', name: 'foo' } as const;
 
 async function open(documentId = newDocumentId(), initial?: string) {
   const session = new Session(documentId, person, 'ws://127.0.0.1:1', initial);
@@ -137,4 +138,36 @@ test('refused changes are reported', async () => {
   expect(session.getSnapshot().gone).toBe(false);
 
   request.mockRestore();
+});
+
+test('quiet people rest and can be hidden', () => {
+  const session = new Session(newDocumentId(), person, 'ws://127.0.0.1:1');
+
+  const store = new EphemeralStore();
+
+  const cursor = session.text.getCursor(0)!.encode();
+
+  const update = (name: string) => {
+    store.set('0', { anchor: cursor, color: 'green', head: cursor, name });
+    session.presence.apply(store.encodeAll());
+  };
+
+  update('bar');
+
+  expect(session.cursors()).toMatchObject([{ name: 'bar', resting: false }]);
+
+  setSystemTime(Date.now() + 60_000);
+
+  update('baz');
+
+  expect(session.getSnapshot().resting).toEqual(new Set(['0']));
+  expect(session.cursors()).toMatchObject([{ name: 'baz', resting: true }]);
+
+  session.setAlone(true);
+
+  expect(session.cursors()).toEqual([]);
+
+  session.setAlone(false);
+  session.destroy();
+  setSystemTime();
 });

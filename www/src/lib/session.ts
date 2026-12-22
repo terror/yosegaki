@@ -5,6 +5,7 @@ import { isGone } from '@/lib/documents';
 import { CHANGE_MERGE_SECONDS, commitMetadata, METADATA } from '@/lib/metadata';
 import { type Person, parsePerson } from '@/lib/person';
 import { Review } from '@/lib/review';
+import { readStorage, writeStorage } from '@/lib/storage';
 import { Store } from '@/lib/store';
 import { parseVersion, type Version } from '@/lib/versions';
 import { LoroAdaptor, LoroEphemeralAdaptor } from 'loro-adaptors/loro';
@@ -23,11 +24,17 @@ import {
   type RoomJoinStatusValue,
 } from 'loro-websocket';
 
+const ALONE_KEY = 'just-me';
+
 const COMPACTION_THRESHOLD = 64;
 
 const HEARTBEAT_INTERVAL = 60_000;
 
 const PRESENCE_TIMEOUT = 300_000;
+
+const REST_DELAY = 60_000;
+
+const REST_INTERVAL = 5000;
 
 export type Participant = Person & {
   peer: string;
@@ -39,15 +46,18 @@ export type RemoteCursor = Person & {
   head: number;
   key: string;
   peer: string;
+  resting: boolean;
 };
 
 export type Snapshot = {
+  alone: boolean;
   editedAt: number;
   following: string | undefined;
   full: boolean;
   gone: boolean;
   participants: Participant[];
   ready: boolean;
+  resting: ReadonlySet<string>;
   saved: boolean;
   status: RoomJoinStatusValue;
   title: string;
@@ -55,6 +65,8 @@ export type Snapshot = {
 };
 
 export class Session extends Store<Snapshot> {
+  private readonly activity = new Map<string, { at: number; key: string }>();
+
   readonly doc = new LoroDoc();
 
   readonly presence = new EphemeralStore(PRESENCE_TIMEOUT);
@@ -93,6 +105,10 @@ export class Session extends Store<Snapshot> {
 
   private range = { anchor: 0, head: 0 };
 
+  private readonly rest = setInterval(() => {
+    this.settle();
+  }, REST_INTERVAL);
+
   readonly review = new Review(
     this.doc,
     () => this.person,
@@ -121,12 +137,14 @@ export class Session extends Store<Snapshot> {
     readonly cursor = 0
   ) {
     super({
+      alone: readStorage(ALONE_KEY) === true,
       editedAt: 0,
       following: undefined,
       full: false,
       gone: false,
       participants: [],
       ready: false,
+      resting: new Set(),
       saved: false,
       status: RoomJoinStatus.Connecting,
       title: '',
@@ -171,6 +189,8 @@ export class Session extends Store<Snapshot> {
           : undefined,
         participants,
       });
+
+      this.settle();
     });
 
     this.publish();
@@ -257,6 +277,12 @@ export class Session extends Store<Snapshot> {
   }
 
   cursors(): RemoteCursor[] {
+    const { alone, resting } = this.snapshot;
+
+    if (alone) {
+      return [];
+    }
+
     return this.people().flatMap(({ peer, person, value }) => {
       if (
         peer === this.doc.peerIdStr ||
@@ -271,7 +297,16 @@ export class Session extends Store<Snapshot> {
 
       return anchor === undefined || head === undefined
         ? []
-        : [{ ...person, anchor, head, key: value.head.toString(), peer }];
+        : [
+            {
+              ...person,
+              anchor,
+              head,
+              key: value.head.toString(),
+              peer,
+              resting: resting.has(peer),
+            },
+          ];
     });
   }
 
@@ -279,6 +314,7 @@ export class Session extends Store<Snapshot> {
     this.destroyed = true;
 
     clearInterval(this.heartbeat);
+    clearInterval(this.rest);
 
     this.clear();
 
@@ -502,6 +538,11 @@ export class Session extends Store<Snapshot> {
     }
   }
 
+  setAlone(alone: boolean): void {
+    writeStorage(ALONE_KEY, alone);
+    this.update({ alone, following: undefined });
+  }
+
   setPerson(person: Person): void {
     this.person = person;
 
@@ -515,6 +556,39 @@ export class Session extends Store<Snapshot> {
   setTitle(title: string): void {
     if (title !== this.snapshot.title) {
       this.update({ title });
+    }
+  }
+
+  private settle(): void {
+    const now = Date.now();
+
+    const people = this.people().filter(
+      ({ peer }) => peer !== this.doc.peerIdStr
+    );
+
+    for (const { peer, value } of people) {
+      const key = [value.anchor, value.head]
+        .map((part) => (part instanceof Uint8Array ? part.toString() : ''))
+        .join(' ');
+
+      if (this.activity.get(peer)?.key !== key) {
+        this.activity.set(peer, { at: now, key });
+      }
+    }
+
+    const resting = new Set(
+      people
+        .map(({ peer }) => peer)
+        .filter((peer) => now - this.activity.get(peer)!.at >= REST_DELAY)
+    );
+
+    const { resting: previous } = this.snapshot;
+
+    if (
+      resting.size !== previous.size ||
+      [...resting].some((peer) => !previous.has(peer))
+    ) {
+      this.update({ resting });
     }
   }
 

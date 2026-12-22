@@ -65,13 +65,22 @@ class CheckboxWidget extends WidgetType {
     });
 
     checkbox.addEventListener('click', (event) => {
-      event.preventDefault();
-      toggleTask(view, view.posAtDOM(mark));
+      if (view.state.readOnly) {
+        event.preventDefault();
+      } else {
+        toggleTask(view, view.posAtDOM(mark));
+      }
     });
 
     mark.append(checkbox);
 
     return mark;
+  }
+
+  override updateDOM(dom: HTMLElement): boolean {
+    dom.querySelector('input')!.checked = this.checked;
+
+    return true;
   }
 }
 
@@ -112,7 +121,7 @@ function toggleTask(view: EditorView, position: number): void {
 
   const task = TASK.exec(line.text);
 
-  if (task && !view.state.readOnly) {
+  if (task) {
     const from = line.from + task[1].length;
 
     view.dispatch({
@@ -418,16 +427,20 @@ const theme = EditorView.baseTheme({
       backgroundColor: 'var(--primary)',
       borderColor: 'var(--primary)',
     },
-    '&:checked::after': {
+    '&:active': { scale: '0.85', transitionDuration: '80ms' },
+    '&:checked::after': { opacity: '1', transform: 'rotate(45deg)' },
+    '&::after': {
       borderColor: 'var(--primary-foreground)',
       borderStyle: 'solid',
       borderWidth: '0 1.75px 1.75px 0',
       content: '""',
       height: '9px',
       left: '5px',
+      opacity: '0',
       position: 'absolute',
       top: '1.5px',
-      transform: 'rotate(45deg)',
+      transform: 'rotate(45deg) scale(0.2)',
+      transition: 'opacity 100ms, transform 450ms var(--ease-pop)',
       width: '4.5px',
     },
     appearance: 'none',
@@ -438,6 +451,8 @@ const theme = EditorView.baseTheme({
     height: '18px',
     margin: '0',
     position: 'relative',
+    transition:
+      'background-color 120ms, border-color 120ms, scale 450ms var(--ease-pop)',
     verticalAlign: '-3px',
     width: '18px',
   },
@@ -519,6 +534,13 @@ const theme = EditorView.baseTheme({
   '.cm-table': {
     fontFamily: 'var(--font-mono)',
     fontSize: '0.875em',
+  },
+  '@media (prefers-reduced-motion: reduce)': {
+    '.cm-checkbox': {
+      '&:active': { scale: '1' },
+      '&::after': { transition: 'none' },
+      transition: 'none',
+    },
   },
 });
 

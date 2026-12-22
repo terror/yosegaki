@@ -3,7 +3,7 @@ import { Navigation } from '@/lib/navigation';
 import { Session } from '@/lib/session';
 import { afterEach, expect, spyOn, test } from 'bun:test';
 
-const person = { color: 'blue', name: 'foo' } as const;
+const person = { animal: 'otter', color: 'blue', name: 'foo' } as const;
 
 afterEach(() => {
   history.replaceState(null, '', '/');

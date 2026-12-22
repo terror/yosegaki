@@ -2,6 +2,8 @@ use super::*;
 
 #[derive(Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 pub(crate) struct Person {
+  #[serde(skip_serializing_if = "Option::is_none")]
+  animal: Option<String>,
   color: String,
   name: String,
 }
@@ -18,6 +20,7 @@ impl Person {
     };
 
     Some(Self {
+      animal: field("animal"),
       color: field("color")?,
       name: field("name")?,
     })
@@ -43,10 +46,20 @@ mod tests {
     case(
       &[
         ("anchor", 0.into()),
+        ("animal", "baz".into()),
         ("color", "foo".into()),
         ("name", "bar".into()),
       ],
       Some(Person {
+        animal: Some("baz".into()),
+        color: "foo".into(),
+        name: "bar".into(),
+      }),
+    );
+    case(
+      &[("color", "foo".into()), ("name", "bar".into())],
+      Some(Person {
+        animal: None,
         color: "foo".into(),
         name: "bar".into(),
       }),

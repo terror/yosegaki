@@ -45,13 +45,13 @@ function Harness({
 test('document', async () => {
   const session = new Session(
     newDocumentId(),
-    { color: 'blue', name: 'foo' },
+    { animal: 'otter', color: 'blue', name: 'foo' },
     'ws://127.0.0.1:1'
   );
 
   const store = new EphemeralStore();
 
-  store.set('0', { color: 'green', name: 'bar' });
+  store.set('0', { animal: 'otter', color: 'green', name: 'bar' });
 
   await act(async () => {
     render(<Harness session={Promise.resolve(session)} />);
@@ -59,7 +59,15 @@ test('document', async () => {
     await Promise.resolve();
   });
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Follow bar' }));
+  const alone = await screen.findByRole('button', { name: 'Just me' });
+
+  fireEvent.click(alone);
+
+  expect(alone.getAttribute('aria-pressed')).toBe('true');
+
+  fireEvent.click(alone);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Follow bar' }));
 
   expect(session.getSnapshot().following).toBe('0');
   expect(
@@ -81,7 +89,7 @@ test('document', async () => {
   fireEvent.click(
     screen.getByRole('button', {
       hidden: true,
-      name: 'foo (you). Change your name',
+      name: 'foo (you). Change your name or animal',
     })
   );
 
@@ -89,12 +97,14 @@ test('document', async () => {
     target: { value: 'baz' },
   });
 
+  fireEvent.click(screen.getByLabelText('Owl'));
   fireEvent.click(screen.getByLabelText('pink'));
 
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
   await waitFor(() => {
     expect(session.getSnapshot().participants).toContainEqual({
+      animal: 'owl',
       color: 'pink',
       name: 'baz',
       peer: session.doc.peerIdStr,
@@ -106,7 +116,7 @@ test('document', async () => {
 test('history', async () => {
   const session = new Session(
     newDocumentId(),
-    { color: 'blue', name: 'foo' },
+    { animal: 'otter', color: 'blue', name: 'foo' },
     'ws://127.0.0.1:1',
     ''
   );
@@ -161,7 +171,7 @@ test('history', async () => {
 test('comments and suggestions', async () => {
   const session = new Session(
     newDocumentId(),
-    { color: 'blue', name: 'foo' },
+    { animal: 'otter', color: 'blue', name: 'foo' },
     'ws://127.0.0.1:1',
     ''
   );
@@ -263,7 +273,7 @@ test('comments and suggestions', async () => {
 test('documents can be downloaded', async () => {
   const session = new Session(
     newDocumentId(),
-    { color: 'blue', name: 'foo' },
+    { animal: 'otter', color: 'blue', name: 'foo' },
     'ws://127.0.0.1:1',
     '# foo'
   );
@@ -313,7 +323,7 @@ test('documents can be downloaded', async () => {
 test('links can be copied', async () => {
   const session = new Session(
     'foo',
-    { color: 'blue', name: 'foo' },
+    { animal: 'otter', color: 'blue', name: 'foo' },
     'ws://127.0.0.1:1',
     ''
   );
@@ -353,7 +363,7 @@ test('links can be copied', async () => {
 test('viewers cannot make changes', async () => {
   const session = new Session(
     'v/foo',
-    { color: 'blue', name: 'foo' },
+    { animal: 'otter', color: 'blue', name: 'foo' },
     'ws://127.0.0.1:1',
     'foo'
   );
@@ -418,7 +428,7 @@ function respond(status: number) {
 async function show(documentId: string) {
   const session = new Session(
     documentId,
-    { color: 'blue', name: 'foo' },
+    { animal: 'otter', color: 'blue', name: 'foo' },
     'ws://127.0.0.1:1',
     'foo'
   );

@@ -9,7 +9,11 @@ import { expect, spyOn, test } from 'bun:test';
 const url = process.env.YOSEGAKI_URL!;
 
 async function open(documentId: string, name: string) {
-  const session = new Session(documentId, { color: 'blue', name }, url);
+  const session = new Session(
+    documentId,
+    { animal: 'otter', color: 'blue', name },
+    url
+  );
 
   await waitFor(() => {
     expect(session.getSnapshot().ready).toBe(true);
@@ -62,7 +66,10 @@ test('people write together', async () => {
   });
 
   expect(bar.session.getSnapshot().title).toBe('foo');
-  expect(document.querySelector('.cm-person-flag')?.textContent).toBe('bar');
+
+  await waitFor(() => {
+    expect(document.querySelector('.cm-caret-flag')?.textContent).toBe('bar');
+  });
 
   expect(bar.session.getSnapshot().following).toBe(foo.session.doc.peerIdStr);
 
@@ -152,7 +159,7 @@ test('offline edits merge after reconnecting', async () => {
 test('edits made before connecting reach other people', async () => {
   const offline = new Session(
     'baz',
-    { color: 'blue', name: 'foo' },
+    { animal: 'otter', color: 'blue', name: 'foo' },
     'ws://127.0.0.1:1',
     ''
   );

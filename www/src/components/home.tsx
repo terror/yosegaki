@@ -1,3 +1,4 @@
+import { AnimalFigure } from '@/components/animal';
 import { Avatar } from '@/components/avatar';
 import { DocumentLink } from '@/components/document-link';
 import { Mark } from '@/components/mark';
@@ -14,7 +15,15 @@ import { loadPerson, savePerson } from '@/lib/person';
 import type { Recent } from '@/lib/recents';
 import { cn } from '@/lib/utils';
 import { ArrowUpIcon, FileUpIcon, LinkIcon } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+
+const GAZE_LENGTH = 48;
 
 const MAX_AVATARS = 3;
 
@@ -63,6 +72,12 @@ export function Home({
     picker.current?.click();
   };
 
+  const colors = [
+    ...new Set(
+      [person, ...Object.values(people).flat()].map(({ color }) => color)
+    ),
+  ];
+
   useEffect(() => {
     if (matchMedia('(pointer: fine)').matches) {
       field.current?.focus();
@@ -74,14 +89,14 @@ export function Home({
       <title>yosegaki</title>
       <div className='absolute top-1.5 left-2'>{menu}</div>
       <main className='flex min-h-0 flex-1 flex-col items-center overflow-y-auto'>
-        <div className='flex w-full max-w-160 flex-col gap-7 px-5 pt-24 pb-12 sm:px-6 sm:pt-42'>
+        <div className='flex w-full max-w-160 flex-col gap-13 px-5 pt-20 pb-12 sm:px-6 sm:pt-42 lg:gap-7'>
           <div className='flex flex-col items-center gap-4'>
-            <Mark className='size-10' />
+            <Mark assemble className='size-10' colors={colors} />
             <h1 className='text-center text-title'>What are we writing?</h1>
           </div>
           <form
             className={cn(
-              'flex flex-col gap-7 rounded-xl bg-popover pt-4 pr-3 pb-3 pl-4.5 shadow-popover',
+              'relative flex flex-col gap-7 rounded-xl bg-popover pt-4 pr-3 pb-3 pl-4.5 shadow-popover',
               dragging && 'outline-2 outline-foreground'
             )}
             onSubmit={(event) => {
@@ -98,6 +113,24 @@ export function Home({
               }
             }}
           >
+            <div
+              aria-hidden
+              className='pointer-events-none absolute right-12 bottom-full h-14 w-16 overflow-x-visible overflow-y-clip pt-2'
+            >
+              <AnimalFigure
+                animal={person.animal}
+                className='size-16 motion-safe:animate-peek'
+                color={person.color}
+                mood={dragging ? 'happy' : 'awake'}
+                style={
+                  {
+                    '--look-x':
+                      Math.min(line.length, GAZE_LENGTH) / GAZE_LENGTH - 1,
+                    '--look-y': 1,
+                  } as CSSProperties
+                }
+              />
+            </div>
             <input
               aria-label='Title or first line'
               className='w-full bg-transparent text-body outline-none placeholder:text-muted-foreground'
@@ -201,11 +234,10 @@ export function Home({
                                 `Edited ${describeDay(editedAt)}`)}
                           </span>
                           {present.length > 0 && (
-                            <span className='flex'>
+                            <span className='flex gap-0.5'>
                               {present.slice(0, MAX_AVATARS).map((person) => (
                                 <Avatar
                                   {...person}
-                                  className='ring-2 ring-background not-first:-ml-1.5'
                                   key={`${person.color} ${person.name}`}
                                 />
                               ))}

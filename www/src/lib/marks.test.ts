@@ -8,7 +8,7 @@ import {
 import { EditorView } from '@codemirror/view';
 import { expect, test } from 'bun:test';
 
-const author = { color: 'blue', name: 'foo' } as const;
+const author = { animal: 'otter', color: 'blue', name: 'foo' } as const;
 
 const hunks = [
   { from: 0, insert: 'x', removed: '', to: 0 },
