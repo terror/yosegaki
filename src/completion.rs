@@ -5,20 +5,46 @@ pub(crate) enum Completion {
     ack: ProtocolMessage,
     outbox: Outbox,
   },
+  Delete {
+    reply: oneshot::Sender<()>,
+  },
   Image {
-    id: ImageId,
-    reply: oneshot::Sender<ImageId>,
+    id: Option<ImageId>,
+    reply: oneshot::Sender<Option<ImageId>>,
   },
   Load {
-    reply: oneshot::Sender<Vec<(u64, Vec<u8>)>>,
-    updates: Vec<(u64, Vec<u8>)>,
+    reply: oneshot::Sender<Option<Vec<Vec<u8>>>>,
+    updates: Option<Vec<Vec<u8>>>,
   },
   Resolve {
     reply: oneshot::Sender<Option<RoomId>>,
     room: Option<RoomId>,
   },
   View {
-    reply: oneshot::Sender<ViewId>,
-    view: ViewId,
+    reply: oneshot::Sender<Option<ViewId>>,
+    view: Option<ViewId>,
   },
+}
+
+impl Completion {
+  pub(crate) fn send(self) {
+    match self {
+      Self::Ack { ack, outbox } => outbox.send(&ack),
+      Self::Delete { reply } => {
+        reply.send(()).ok();
+      }
+      Self::Image { id, reply } => {
+        reply.send(id).ok();
+      }
+      Self::Load { reply, updates } => {
+        reply.send(updates).ok();
+      }
+      Self::Resolve { reply, room } => {
+        reply.send(room).ok();
+      }
+      Self::View { reply, view } => {
+        reply.send(view).ok();
+      }
+    }
+  }
 }

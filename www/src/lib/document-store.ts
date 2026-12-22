@@ -20,6 +20,19 @@ export class DocumentStore {
     await this.database.add('updates', { documentId: this.documentId, update });
   }
 
+  async clear(): Promise<void> {
+    const transaction = this.database.transaction('updates', 'readwrite');
+
+    const keys = await transaction.store
+      .index('documentId')
+      .getAllKeys(this.documentId);
+
+    await Promise.all([
+      ...keys.map(async (key) => transaction.store.delete(key)),
+      transaction.done,
+    ]);
+  }
+
   close(): void {
     this.database.close();
   }

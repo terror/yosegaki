@@ -7,7 +7,7 @@ use {
     membership::Membership, outbox::Outbox, person::Person, presence::Presence,
     request::Request, room::Room, room_id::RoomId, room_id_error::RoomIdError,
     rooms::Rooms, server::Server, storage::Storage, subcommand::Subcommand,
-    throttle::Throttle, view_id::ViewId, write::Write,
+    tables::Tables, throttle::Throttle, view_id::ViewId, write::Write,
   },
   axum::{
     Json, Router,
@@ -23,16 +23,20 @@ use {
   camino::{Utf8Path, Utf8PathBuf},
   clap::{Parser, ValueHint},
   loro::{
-    ExportMode, LoroDoc, LoroEncodeError, LoroError, LoroValue, Subscription,
-    VersionVector,
+    ContainerTrait, ExportMode, LoroDoc, LoroEncodeError, LoroError, LoroValue,
+    Subscription, TextDelta, VersionVector,
     awareness::{EphemeralEventTrigger, EphemeralStore},
+    event::Diff,
   },
   loro_protocol::{
     BatchId, BytesReader, CrdtType, JoinErrorCode, MAX_MESSAGE_SIZE,
     MessageType, Permission, ProtocolMessage, UpdateStatusCode,
   },
   rand::distr::{Alphanumeric, SampleString},
-  redb::{Database, ReadableDatabase, ReadableTable, Table, TableDefinition},
+  redb::{
+    Database, ReadableDatabase, ReadableTable, Table, TableDefinition,
+    WriteTransaction,
+  },
   rust_embed::{EmbeddedFile, RustEmbed},
   serde::Serialize,
   snafu::{ErrorCompat, OptionExt, ResultExt, Snafu, ensure},
@@ -40,7 +44,7 @@ use {
     backtrace::{Backtrace, BacktraceStatus},
     collections::{BTreeMap, BTreeSet},
     fmt::{self, Display, Formatter},
-    future, io, iter,
+    future, io, iter, mem,
     net::{IpAddr, Ipv6Addr, SocketAddr},
     process::ExitCode,
     str::FromStr,
@@ -98,6 +102,7 @@ mod rooms;
 mod server;
 mod storage;
 mod subcommand;
+mod tables;
 mod throttle;
 mod view_id;
 mod write;

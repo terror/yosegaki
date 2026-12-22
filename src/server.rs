@@ -3,6 +3,23 @@ use super::*;
 pub(crate) struct Server;
 
 impl Server {
+  async fn document(rooms: &Rooms, address: String) -> StatusCode {
+    let Ok(address) = address.parse::<Address>() else {
+      return StatusCode::BAD_REQUEST;
+    };
+
+    match rooms.storage().is_gone(address).await {
+      Ok(false) => StatusCode::NO_CONTENT,
+      Ok(true) => StatusCode::GONE,
+      Err(error) => Self::internal(&error),
+    }
+  }
+
+  fn internal(error: &Error) -> StatusCode {
+    tracing::error!("{error}");
+    StatusCode::INTERNAL_SERVER_ERROR
+  }
+
   fn people(
     rooms: &Rooms,
     query: Vec<(String, String)>,
@@ -20,8 +37,36 @@ impl Server {
     )
   }
 
+  async fn remove<F: Future<Output = Result<bool>> + Send + 'static>(
+    id: String,
+    remove: impl FnOnce(RoomId) -> F,
+  ) -> StatusCode {
+    let Ok(id) = id.parse::<RoomId>() else {
+      return StatusCode::BAD_REQUEST;
+    };
+
+    match task::spawn(remove(id)).await {
+      Ok(Ok(true)) => StatusCode::NO_CONTENT,
+      Ok(Ok(false)) => StatusCode::NOT_FOUND,
+      Ok(Err(error)) => Self::internal(&error),
+      Err(error) => {
+        tracing::error!("{error}");
+        StatusCode::INTERNAL_SERVER_ERROR
+      }
+    }
+  }
+
   fn router(context: Context) -> Router {
     Router::new()
+      .route(
+        "/api/documents/{*address}",
+        get(async |State(context): State<Context>, Path(address)| {
+          Self::document(&context.rooms, address).await
+        })
+        .delete(async |State(context): State<Context>, Path(id)| {
+          Self::remove(id, |id| context.rooms.delete(id)).await
+        }),
+      )
       .route(
         "/api/images/{room}",
         post(
@@ -69,6 +114,9 @@ impl Server {
         "/api/view/{id}",
         post(async |State(context): State<Context>, Path(id)| {
           Self::view(&context.rooms, id).await
+        })
+        .delete(async |State(context): State<Context>, Path(id)| {
+          Self::remove(id, |id| context.rooms.hide(id)).await
         }),
       )
       .route("/health", get(async || "ok"))
@@ -154,10 +202,7 @@ impl Server {
     match rooms.view(id).await {
       Ok(Some(address)) => Ok(address.to_string()),
       Ok(None) => Err(StatusCode::NOT_FOUND),
-      Err(error) => {
-        tracing::error!("{error}");
-        Err(StatusCode::INTERNAL_SERVER_ERROR)
-      }
+      Err(error) => Err(Self::internal(&error)),
     }
   }
 }

@@ -7,11 +7,15 @@ pub(crate) struct Room {
 }
 
 struct State {
+  _subscription: Subscription,
   compacted: usize,
+  deleted: bool,
   document: LoroDoc,
+  images: Arc<Mutex<BTreeSet<ImageId>>>,
   members: Members,
   pending: usize,
   presence: Presence,
+  revoked: BTreeSet<ViewId>,
 }
 
 impl Room {
@@ -54,6 +58,41 @@ impl Room {
     }
   }
 
+  pub(crate) async fn delete(&self) -> Result {
+    let (reply, response) = oneshot::channel();
+
+    {
+      let permit = self.storage.reserve().await?;
+
+      let mut state = self.state.lock().unwrap();
+
+      state.deleted = true;
+
+      permit.send(Request::Delete {
+        reply,
+        room: self.id.clone(),
+      });
+    }
+
+    response.await.ok().context(error::StorageClosed)?;
+
+    let state = self.state.lock().unwrap();
+
+    Self::evict(&state, |_address| true);
+
+    Ok(())
+  }
+
+  fn evict(state: &State, is_evicted: impl Fn(&Address) -> bool) {
+    for ((_id, address), outbox) in
+      state.members.iter().chain(state.presence.members())
+    {
+      if is_evicted(address) {
+        outbox.close();
+      }
+    }
+  }
+
   fn frames(
     address: &Address,
     channel: Channel,
@@ -77,8 +116,14 @@ impl Room {
     channel: Channel,
     outbox: &Outbox,
     version: &[u8],
-  ) {
+  ) -> bool {
     let mut state = self.state.lock().unwrap();
+
+    if state.deleted
+      || matches!(address, Address::View(view) if state.revoked.contains(view))
+    {
+      return false;
+    }
 
     match channel {
       Channel::Document => {
@@ -100,7 +145,7 @@ impl Room {
             room_id: address.to_string(),
           });
 
-          return;
+          return true;
         };
 
         outbox.send(&Self::joined(address, channel, server.encode()));
@@ -130,6 +175,8 @@ impl Room {
         ));
       }
     }
+
+    true
   }
 
   fn joined(
@@ -166,26 +213,19 @@ impl Room {
   pub(crate) async fn load(id: RoomId, storage: Storage) -> Result<Self> {
     let updates = storage.load(id.clone()).await?;
 
+    let deleted = updates.is_none();
+
+    let updates = updates.unwrap_or_default();
+
     let document = LoroDoc::new();
 
-    let compacted = updates
-      .first()
-      .map_or(0, |(_sequence, update)| update.len());
+    let compacted = updates.first().map_or(0, Vec::len);
 
-    let pending = updates
-      .iter()
-      .skip(1)
-      .map(|(_sequence, update)| update.len())
-      .sum();
+    let pending = updates.iter().skip(1).map(Vec::len).sum();
 
     let count = updates.len();
 
     if count > 0 {
-      let updates = updates
-        .into_iter()
-        .map(|(_sequence, update)| update)
-        .collect::<Vec<Vec<u8>>>();
-
       document
         .import_batch(&updates)
         .context(error::LoadRoom { room: id.clone() })?;
@@ -208,14 +248,50 @@ impl Room {
       (compacted, pending)
     };
 
+    let text = document.get_text("text");
+
+    let images = ImageId::find(&text.to_string());
+
+    if !images.is_empty() {
+      storage.reserve().await?.send(Request::Reference {
+        images,
+        room: id.clone(),
+      });
+    }
+
+    let images = Arc::new(Mutex::new(BTreeSet::new()));
+
+    let subscription = document.subscribe(
+      &text.id(),
+      Arc::new({
+        let images = images.clone();
+
+        move |event| {
+          for diff in event.events {
+            if let Diff::Text(deltas) = diff.diff {
+              for delta in deltas {
+                if let TextDelta::Insert { insert, .. } = delta {
+                  images.lock().unwrap().extend(ImageId::find(&insert));
+                }
+              }
+            }
+          }
+        }
+      }),
+    );
+
     Ok(Self {
       id,
       state: Mutex::new(State {
+        _subscription: subscription,
         compacted,
+        deleted,
         document,
+        images,
         members: BTreeMap::new(),
         pending,
         presence: Presence::new(),
+        revoked: BTreeSet::new(),
       }),
       storage,
     })
@@ -226,13 +302,26 @@ impl Room {
   }
 
   fn refusal(&self, state: &State) -> Option<UpdateStatusCode> {
-    if state.compacted > Self::MAX_SIZE {
+    if state.deleted {
+      Some(UpdateStatusCode::PermissionDenied)
+    } else if state.compacted > Self::MAX_SIZE {
       Some(UpdateStatusCode::PayloadTooLarge)
     } else if self.storage.is_full() {
       Some(UpdateStatusCode::AppError)
     } else {
       None
     }
+  }
+
+  pub(crate) fn revoke(&self, view: ViewId) {
+    let mut state = self.state.lock().unwrap();
+
+    Self::evict(
+      &state,
+      |address| matches!(address, Address::View(other) if *other == view),
+    );
+
+    state.revoked.insert(view);
   }
 
   pub(crate) async fn update(
@@ -271,8 +360,11 @@ impl Room {
           UpdateStatusCode::InvalidUpdate
         };
 
+        let images = mem::take(&mut *state.images.lock().unwrap());
+
         permit.send(Request::Append {
           ack: self.ack(channel, batch_id, status),
+          images,
           outbox: outbox.clone(),
           room: self.id.clone(),
           write,
@@ -398,7 +490,7 @@ mod tests {
 
       let (status, _version) = update("bar", &version).await;
 
-      let rows = storage.load(id.clone()).await.unwrap().len();
+      let rows = storage.load(id.clone()).await.unwrap().unwrap().len();
 
       let room = Room::load(id, storage).await.unwrap();
 

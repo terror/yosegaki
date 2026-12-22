@@ -1,9 +1,10 @@
 import { DocumentStore } from '@/lib/document-store';
+import { deleteDocument, turnOffViewLinks } from '@/lib/documents';
 import { createEditor } from '@/lib/editor';
 import { History } from '@/lib/history';
 import { Session } from '@/lib/session';
 import { waitFor } from '@testing-library/react';
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 
 const url = process.env.YOSEGAKI_URL!;
 
@@ -262,3 +263,51 @@ test('viewers see changes but cannot make them', async () => {
   foo.close();
   bar.close();
 });
+
+test('people are told when a document is deleted', async () => {
+  const request = spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(
+      async (path: Parameters<typeof fetch>[0], options?: RequestInit) =>
+        Bun.fetch(new URL(path as string, url.replace('ws', 'http')), options),
+      { preconnect: () => {} }
+    )
+  );
+
+  const foo = await open('deleted', 'foo');
+  const bar = await open('deleted', 'bar');
+
+  foo.type('foo');
+
+  const response = await fetch('/api/view/deleted', { method: 'POST' });
+
+  const baz = await open(await response.text(), 'baz');
+
+  await turnOffViewLinks('deleted');
+
+  await waitFor(
+    () => {
+      expect(baz.session.getSnapshot().gone).toBe(true);
+    },
+    { timeout: 4000 }
+  );
+
+  expect(foo.session.getSnapshot().status).toBe('joined');
+
+  await deleteDocument('deleted');
+
+  await waitFor(
+    () => {
+      expect(foo.session.getSnapshot().gone).toBe(true);
+      expect(bar.session.getSnapshot().gone).toBe(true);
+    },
+    { timeout: 4000 }
+  );
+
+  expect(bar.text()).toBe('foo');
+
+  foo.close();
+  bar.close();
+  baz.close();
+
+  request.mockRestore();
+}, 10_000);

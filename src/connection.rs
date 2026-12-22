@@ -187,8 +187,11 @@ impl Connection {
 
     self.memberships.remove(&key);
 
-    let membership =
-      Membership::new(key.1.clone(), cell, channel, &self.outbox, version);
+    let Some(membership) =
+      Membership::new(key.1.clone(), cell, channel, &self.outbox, version)
+    else {
+      return self.reject(crdt, "document not found".into(), room_id);
+    };
 
     self.memberships.insert(key, membership);
   }
@@ -237,7 +240,7 @@ impl Connection {
 
       let message = select! {
         () = self.outbox.closed() => {
-          return self.close(close_code::AGAIN, "client is too slow").await;
+          return self.close(close_code::AGAIN, "reconnect").await;
         }
         () = sleep_until(deadline) => return,
         Some(message) = self.receiver.recv() => {

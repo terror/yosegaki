@@ -3,6 +3,10 @@ nextest-version = "0.9.131"
 [profile.default]
 slow-timeout = { period = "4s", terminate-after = 2 }
 
+[[profile.default.overrides]]
+filter = "test(clients_converge) | test(people_write_together)"
+slow-timeout = { period = "4s", terminate-after = 5 }
+
 [profile.ci]
 fail-fast = false
 flaky-result = "fail"

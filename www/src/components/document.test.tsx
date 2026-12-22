@@ -1,7 +1,9 @@
 import Document from '@/components/document';
 import { useDialog } from '@/hooks/use-dialog';
 import { newDocumentId } from '@/lib/document-id';
+import { DocumentStore } from '@/lib/document-store';
 import { toPage } from '@/lib/export';
+import { recents } from '@/lib/recents';
 import { Session } from '@/lib/session';
 import {
   act,
@@ -12,21 +14,29 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import { afterEach, expect, spyOn, test } from 'bun:test';
+import { afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { EphemeralStore } from 'loro-crdt';
 
 afterEach(cleanup);
 
-function Harness({ session }: { session: Promise<Session> }) {
+function Harness({
+  onCreate = () => {},
+  onOpen = () => {},
+  session,
+}: {
+  onCreate?: (initial?: string, cursor?: number) => void;
+  onOpen?: (documentId: string | undefined) => void;
+  session: Promise<Session>;
+}) {
   const [dialog, setDialog] = useDialog();
 
   return (
     <Document
       dialog={dialog}
       menu={undefined}
-      onCreate={() => {}}
+      onCreate={onCreate}
       onDialogChange={setDialog}
-      onOpen={() => {}}
+      onOpen={onOpen}
       session={session}
     />
   );
@@ -376,7 +386,7 @@ test('viewers cannot make changes', async () => {
   ).toEqual([
     'Comments and suggestions',
     'History',
-    'Download',
+    'More',
     'Copy link',
     'Copy link',
     'Close comments',
@@ -395,4 +405,177 @@ test('viewers cannot make changes', async () => {
   for (const name of ['Change your name', 'Comment', 'Suggest an edit']) {
     expect(screen.queryByRole('option', { name })).toBeNull();
   }
+});
+
+function respond(status: number) {
+  return spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(async () => Promise.resolve(new Response(null, { status })), {
+      preconnect: () => {},
+    })
+  );
+}
+
+async function show(documentId: string) {
+  const session = new Session(
+    documentId,
+    { color: 'blue', name: 'foo' },
+    'ws://127.0.0.1:1',
+    'foo'
+  );
+
+  const onCreate = mock();
+  const onOpen = mock();
+
+  await act(async () => {
+    render(
+      <Harness
+        onCreate={onCreate}
+        onOpen={onOpen}
+        session={Promise.resolve(session)}
+      />
+    );
+    await Promise.resolve();
+  });
+
+  await screen.findByLabelText('Document');
+
+  const saved = async () => {
+    const store = await DocumentStore.open(documentId);
+    const updates = await store.load();
+    store.close();
+    return updates.length > 0;
+  };
+
+  await waitFor(async () => {
+    expect(await saved()).toBe(true);
+    expect(recents.getSnapshot().documents[0].id).toBe(documentId);
+  });
+
+  const isForgotten = async () =>
+    !(await saved()) &&
+    recents.getSnapshot().documents.every(({ id }) => id !== documentId);
+
+  return { isForgotten, onCreate, onOpen, session };
+}
+
+async function run(name: string) {
+  fireEvent.keyDown(window, { ctrlKey: true, key: 'k' });
+  fireEvent.click(await screen.findByRole('option', { name }));
+}
+
+test('documents can be deleted', async () => {
+  const documentId = newDocumentId();
+
+  const { isForgotten, onOpen } = await show(documentId);
+
+  await run('Delete for everyone');
+
+  const log = spyOn(console, 'error').mockImplementation(() => {});
+
+  const failure = respond(404);
+
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Delete for everyone' })
+  );
+
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'That didn’t work. Check your connection and try again.'
+  );
+  expect(await isForgotten()).toBe(false);
+
+  failure.mockRestore();
+  log.mockRestore();
+
+  const success = respond(204);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Delete for everyone' }));
+
+  await waitFor(() => {
+    expect(onOpen).toHaveBeenCalledWith(undefined);
+  });
+
+  expect(success).toHaveBeenCalledWith(`/api/documents/${documentId}`, {
+    method: 'DELETE',
+  });
+  expect(await isForgotten()).toBe(true);
+
+  success.mockRestore();
+});
+
+test('documents can be removed from this device', async () => {
+  const { isForgotten, onOpen } = await show(newDocumentId());
+
+  const request = respond(204);
+
+  await run('Remove from this device');
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+
+  await waitFor(() => {
+    expect(onOpen).toHaveBeenCalledWith(undefined);
+  });
+
+  expect(request).not.toHaveBeenCalled();
+  expect(await isForgotten()).toBe(true);
+
+  request.mockRestore();
+});
+
+test('view links can be turned off', async () => {
+  const documentId = newDocumentId();
+
+  await show(documentId);
+
+  const request = respond(204);
+
+  await run('Turn off view links');
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Turn off' }));
+
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  expect(request).toHaveBeenCalledWith(`/api/view/${documentId}`, {
+    method: 'DELETE',
+  });
+
+  request.mockRestore();
+});
+
+test('people can keep a copy of a deleted document', async () => {
+  const { isForgotten, onCreate, session } = await show(newDocumentId());
+
+  const request = respond(410);
+
+  await act(async () => session['check']());
+
+  screen.getByRole('heading', { name: 'This document was deleted' });
+
+  expect(await isForgotten()).toBe(false);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Keep a copy' }));
+
+  await waitFor(() => {
+    expect(onCreate).toHaveBeenCalledWith('foo', 0);
+  });
+
+  expect(await isForgotten()).toBe(true);
+
+  request.mockRestore();
+});
+
+test('viewers lose access when a link is turned off', async () => {
+  const { isForgotten, session } = await show('v/bar');
+
+  const request = respond(410);
+
+  await act(async () => session['check']());
+
+  screen.getByRole('heading', { name: 'This link no longer works' });
+
+  expect(screen.queryByRole('button', { name: 'Keep a copy' })).toBeNull();
+  expect(await isForgotten()).toBe(true);
+
+  request.mockRestore();
 });

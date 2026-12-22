@@ -1,6 +1,8 @@
 import { Avatars } from '@/components/avatars';
+import { type Confirmation, ConfirmDialog } from '@/components/confirm-dialog';
 import { DraftBar } from '@/components/draft-bar';
 import { Editor } from '@/components/editor';
+import { Gone } from '@/components/gone';
 import { NameDialog } from '@/components/name-dialog';
 import { type Action, Palette } from '@/components/palette';
 import { Past } from '@/components/past';
@@ -11,11 +13,13 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useCopyLink } from '@/hooks/use-copy-link';
 import type { Dialog } from '@/hooks/use-dialog';
 import { useRecents } from '@/hooks/use-recents';
+import { deleteDocument, turnOffViewLinks } from '@/lib/documents';
 import { download, fileName, toPage } from '@/lib/export';
 import { embedImages, linkImages } from '@/lib/images';
 import { savePerson } from '@/lib/person';
@@ -25,7 +29,8 @@ import type { Session, Snapshot } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { fetchViewLink } from '@/lib/view-link';
 import {
-  DownloadIcon,
+  CircleMinusIcon,
+  EllipsisIcon,
   EyeIcon,
   EyeOffIcon,
   FileCodeIcon,
@@ -36,6 +41,7 @@ import {
   LinkIcon,
   MessageSquareIcon,
   PrinterIcon,
+  Trash2Icon,
 } from 'lucide-react';
 import {
   type ReactNode,
@@ -45,6 +51,19 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+
+function MenuAction({
+  action: { icon: Icon, label, run },
+}: {
+  action: Action;
+}) {
+  return (
+    <DropdownMenuItem className='min-h-8 pointer-coarse:min-h-11' onClick={run}>
+      <Icon strokeWidth={1.75} />
+      {label}
+    </DropdownMenuItem>
+  );
+}
 
 function describeViewStatus({
   ready,
@@ -108,7 +127,7 @@ export default function Document({
 }: {
   dialog: Dialog | undefined;
   menu: ReactNode;
-  onCreate: () => void;
+  onCreate: (initial?: string, cursor?: number) => void;
   onDialogChange: (dialog: Dialog | undefined) => void;
   onOpen: (documentId: string | undefined) => void;
   session: Promise<Session>;
@@ -117,7 +136,7 @@ export default function Document({
 
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
 
-  const { editedAt, following, participants, ready, title, versions } =
+  const { editedAt, following, gone, participants, ready, title, versions } =
     snapshot;
 
   const { review, viewing } = session;
@@ -133,13 +152,15 @@ export default function Document({
 
   const known = useRecents().find(({ id }) => id === session.documentId);
 
+  const [confirmation, setConfirmation] = useState<Confirmation>();
+
   const [past, setPast] = useState(false);
 
   const picker = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !dialog) {
+      if (event.key === 'Escape' && !confirmation && !dialog) {
         if (past) {
           setPast(false);
         } else if (composing) {
@@ -155,13 +176,17 @@ export default function Document({
     return () => {
       window.removeEventListener('keydown', listener, { capture: true });
     };
-  }, [composing, dialog, past, review, session]);
+  }, [composing, confirmation, dialog, past, review, session]);
 
   useEffect(() => {
-    if (title) {
+    if (gone) {
+      if (viewing) {
+        recents.remove(session.documentId);
+      }
+    } else if (title) {
       recents.save({ editedAt, id: session.documentId, title });
     }
-  }, [editedAt, session, title]);
+  }, [editedAt, gone, session, title, viewing]);
 
   useEffect(
     () => (ready ? enablePrinting(() => session.text.toString()) : undefined),
@@ -195,6 +220,65 @@ export default function Document({
 
   const showHistory = () => {
     setPast(true);
+  };
+
+  const forget = async () => {
+    await session.erase();
+    recents.remove(session.documentId);
+  };
+
+  const removals = [
+    {
+      icon: CircleMinusIcon,
+      key: 'remove',
+      label: 'Remove from this device',
+      run: () => {
+        setConfirmation({
+          action: 'Remove',
+          description:
+            snapshot.status === 'joined' || viewing
+              ? 'Others keep the document. You’ll need its link to open it again.'
+              : 'Changes that haven’t synced will be lost. You’ll need the link to open the document again.',
+          run: async () => {
+            await forget();
+            onOpen(undefined);
+          },
+          title: 'Remove from this device?',
+        });
+      },
+    },
+    ...(viewing
+      ? []
+      : [
+          {
+            icon: Trash2Icon,
+            key: 'delete',
+            label: 'Delete for everyone',
+            run: () => {
+              setConfirmation({
+                action: 'Delete for everyone',
+                description:
+                  'The document, its history, and its comments are deleted. This can’t be undone.',
+                run: async () => {
+                  await deleteDocument(session.documentId);
+                  await forget();
+                  onOpen(undefined);
+                },
+                title: 'Delete this document?',
+              });
+            },
+          },
+        ]),
+  ];
+
+  const turnOff = () => {
+    setConfirmation({
+      action: 'Turn off',
+      description:
+        'Anyone viewing is disconnected, and view links you’ve shared stop working. You can make a new one afterwards.',
+      run: async () => turnOffViewLinks(session.documentId),
+      title: 'Turn off view links?',
+    });
   };
 
   const downloadPage = async () => {
@@ -307,10 +391,52 @@ export default function Document({
             label: 'Copy link to view',
             run: copyViewLink,
           },
+          {
+            icon: EyeOffIcon,
+            key: 'turn-off-view-links',
+            label: 'Turn off view links',
+            run: turnOff,
+          },
         ]
       : []),
-    ...(ready ? exports : []),
+    ...(ready ? [...exports, ...removals] : []),
   ];
+
+  if (gone) {
+    const text = viewing ? '' : session.text.toString();
+
+    const leave = async () => {
+      await forget();
+      onOpen(undefined);
+    };
+
+    const keep = async () => {
+      await forget();
+      onCreate(text, 0);
+    };
+
+    return (
+      <div className='relative flex min-w-0 flex-1 flex-col'>
+        <title>yosegaki</title>
+        <div className='absolute top-1.5 left-2'>{menu}</div>
+        <Gone
+          onCopy={text.trim() ? () => void keep() : undefined}
+          onLeave={() => void leave()}
+          viewing={viewing}
+        />
+        <Palette
+          actions={[]}
+          documentId={session.documentId}
+          onCreate={onCreate}
+          onOpen={onOpen}
+          onOpenChange={(open) => {
+            onDialogChange(open ? 'palette' : undefined);
+          }}
+          open={dialog === 'palette'}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className='relative flex min-w-0 flex-1 flex-col'>
@@ -370,36 +496,34 @@ export default function Document({
             <DropdownMenuTrigger
               render={
                 <Button
-                  aria-label='Download'
+                  aria-label='More'
                   className='max-sm:hidden'
                   disabled={!ready}
                   size='icon'
-                  title='Download'
+                  title='More'
                   variant='ghost'
                 />
               }
             >
-              <DownloadIcon strokeWidth={1.75} />
+              <EllipsisIcon strokeWidth={1.75} />
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align='end'
               className='w-56 shadow-popover ring-0'
             >
-              {exports.map(({ icon: Icon, key, label, run }) => (
-                <DropdownMenuItem
-                  className='min-h-8 pointer-coarse:min-h-11'
-                  key={key}
-                  onClick={run}
-                >
-                  <Icon strokeWidth={1.75} />
-                  {label}
-                </DropdownMenuItem>
+              {exports.map((action) => (
+                <MenuAction action={action} key={action.key} />
+              ))}
+              <DropdownMenuSeparator />
+              {removals.map((action) => (
+                <MenuAction action={action} key={action.key} />
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
           <Share
             onCopy={copyLink}
             onCopyView={copyViewLink}
+            onTurnOff={turnOff}
             state={copyState}
             variant={composing || draft ? 'outline' : 'default'}
           />
@@ -440,6 +564,15 @@ export default function Document({
         onRename={viewing ? undefined : rename}
         open={dialog === 'palette'}
       />
+      {confirmation && (
+        <ConfirmDialog
+          confirmation={confirmation}
+          key={confirmation.title}
+          onClose={() => {
+            setConfirmation(undefined);
+          }}
+        />
+      )}
       {self && (
         <NameDialog
           onOpenChange={(open) => {

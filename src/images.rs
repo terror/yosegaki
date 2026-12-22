@@ -52,9 +52,13 @@ impl Images {
       return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     };
 
-    if !room.parse().is_ok_and(|room| rooms.is_loaded(&room)) {
+    let Some(room) = room
+      .parse::<RoomId>()
+      .ok()
+      .filter(|room| rooms.is_loaded(room))
+    else {
       return StatusCode::NOT_FOUND.into_response();
-    }
+    };
 
     if ImageType::detect(&image).is_none() {
       return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
@@ -71,8 +75,9 @@ impl Images {
       return StatusCode::INSUFFICIENT_STORAGE.into_response();
     }
 
-    match rooms.storage().insert_image(image.into()).await {
-      Ok(id) => format!("/images/{id}").into_response(),
+    match rooms.storage().insert_image(image.into(), room).await {
+      Ok(Some(id)) => format!("{}{id}", ImageId::PATH).into_response(),
+      Ok(None) => StatusCode::NOT_FOUND.into_response(),
       Err(error) => Self::internal(&error),
     }
   }

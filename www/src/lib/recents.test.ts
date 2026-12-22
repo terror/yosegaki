@@ -27,6 +27,10 @@ test('recents', () => {
   expect(recents.getSnapshot().documents).toEqual(documents);
   expect(new Recents().getSnapshot().documents).toEqual(documents);
 
+  recents.remove('foo');
+
+  expect(new Recents().getSnapshot().documents).toEqual([documents[0]]);
+
   localStorage.clear();
 
   window.dispatchEvent(new StorageEvent('storage', { key: 'recents' }));

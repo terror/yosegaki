@@ -12,6 +12,26 @@ impl Server {
     &self.address
   }
 
+  pub(crate) fn delete(&self, path: &str) -> u16 {
+    ureq::delete(self.url(path))
+      .call()
+      .map_or_else(Self::error_status, |response| response.status().as_u16())
+  }
+
+  fn error_status(error: ureq::Error) -> u16 {
+    let ureq::Error::StatusCode(status) = error else {
+      panic!("{error}");
+    };
+
+    status
+  }
+
+  pub(crate) fn get(&self, path: &str) -> u16 {
+    ureq::get(self.url(path))
+      .call()
+      .map_or_else(Self::error_status, |response| response.status().as_u16())
+  }
+
   pub(crate) fn new() -> Self {
     Self::with_arguments(&[])
   }
@@ -67,6 +87,10 @@ impl Server {
       .send(image)?
       .body_mut()
       .read_to_string()
+  }
+
+  fn url(&self, path: &str) -> String {
+    format!("http://{}{path}", self.address)
   }
 
   pub(crate) fn view(&self, room: &str) -> Result<String, ureq::Error> {

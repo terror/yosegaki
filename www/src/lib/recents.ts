@@ -45,6 +45,14 @@ export class Recents extends Store<{ documents: Recent[] }> {
     });
   }
 
+  remove(id: string): void {
+    const documents = load().filter((recent) => recent.id !== id);
+
+    writeStorage(STORAGE_KEY, documents);
+
+    this.update({ documents });
+  }
+
   save(recent: Recent): void {
     const documents = [recent, ...load().filter(({ id }) => id !== recent.id)]
       .toSorted((a, b) => b.editedAt - a.editedAt)

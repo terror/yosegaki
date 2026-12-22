@@ -9,6 +9,7 @@ import type { CopyState } from '@/hooks/use-copy-link';
 import {
   CheckIcon,
   EyeIcon,
+  EyeOffIcon,
   LinkIcon,
   type LucideIcon,
   PencilIcon,
@@ -18,6 +19,7 @@ import type { ComponentProps } from 'react';
 type Actions = {
   onCopy: () => void;
   onCopyView: (() => void) | undefined;
+  onTurnOff: () => void;
 };
 
 const LABELS: Partial<Record<CopyState, string>> = {
@@ -56,6 +58,7 @@ function ShareButton({
   children,
   onCopy,
   onCopyView,
+  onTurnOff,
   ...props
 }: Omit<ComponentProps<typeof Button>, 'onClick' | 'onCopy'> & Actions) {
   if (!onCopyView) {
@@ -83,6 +86,12 @@ function ShareButton({
           icon={EyeIcon}
           label='Copy link to view'
           onClick={onCopyView}
+        />
+        <Item
+          detail='Links you’ve shared stop working'
+          icon={EyeOffIcon}
+          label='Turn off view links'
+          onClick={onTurnOff}
         />
       </DropdownMenuContent>
     </DropdownMenu>

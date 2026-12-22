@@ -198,19 +198,7 @@ fn presence_is_removed_on_disconnect() {
 
 #[test]
 fn unknown_view_is_rejected() {
-  let server = Server::new();
-
-  let mut client = Client::with_room("v/foo");
-
-  client.open(&server);
-
-  client.join(CrdtType::Loro, Vec::new());
-
-  assert_matches!(
-    client.receive(),
-    Some(ProtocolMessage::JoinError { message, .. })
-      if message == "document not found",
-  );
+  Client::with_room("v/foo").expect_rejection(&Server::new());
 }
 
 #[test]

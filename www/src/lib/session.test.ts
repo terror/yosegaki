@@ -115,6 +115,13 @@ test('closing saves the first line and later edits', async () => {
 });
 
 test('refused changes are reported', async () => {
+  const request = spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(
+      async () => Promise.resolve(new Response(null, { status: 204 })),
+      { preconnect: () => {} }
+    )
+  );
+
   const session = await open(newDocumentId(), '');
 
   const refuse = (code: number) => {
@@ -127,4 +134,7 @@ test('refused changes are reported', async () => {
 
   expect(refuse(5)).toEqual({ full: true, status: 'error' });
   expect(refuse(127)).toEqual({ full: false, status: 'error' });
+  expect(session.getSnapshot().gone).toBe(false);
+
+  request.mockRestore();
 });

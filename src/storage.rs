@@ -1,17 +1,5 @@
 use super::*;
 
-const IMAGE_ID_TO_IMAGE: TableDefinition<&str, &[u8]> =
-  TableDefinition::new("IMAGE_ID_TO_IMAGE");
-
-const ROOM_ID_AND_SEQUENCE_TO_UPDATE: TableDefinition<(&str, u64), &[u8]> =
-  TableDefinition::new("ROOM_ID_AND_SEQUENCE_TO_UPDATE");
-
-const ROOM_ID_TO_VIEW_ID: TableDefinition<&str, &str> =
-  TableDefinition::new("ROOM_ID_TO_VIEW_ID");
-
-const VIEW_ID_TO_ROOM_ID: TableDefinition<&str, &str> =
-  TableDefinition::new("VIEW_ID_TO_ROOM_ID");
-
 #[derive(Clone)]
 pub(crate) struct Storage {
   database: Arc<Database>,
@@ -32,98 +20,17 @@ impl Storage {
   ) -> Result<(), redb::Error> {
     let transaction = database.begin_write()?;
 
-    let mut added = 0;
-    let mut removed = 0;
+    let mut tables = Tables::open(&transaction)?;
 
     let mut completions = Vec::new();
 
-    {
-      let mut images = transaction.open_table(IMAGE_ID_TO_IMAGE)?;
-      let mut table = transaction.open_table(ROOM_ID_AND_SEQUENCE_TO_UPDATE)?;
-      let mut rooms = transaction.open_table(VIEW_ID_TO_ROOM_ID)?;
-      let mut views = transaction.open_table(ROOM_ID_TO_VIEW_ID)?;
-
-      for request in requests {
-        match request {
-          Request::Append {
-            ack,
-            outbox,
-            room,
-            write,
-          } => {
-            match write {
-              Some(Write::Append(update)) => {
-                let sequence = table
-                  .range((room.as_str(), 0)..=(room.as_str(), u64::MAX))?
-                  .next_back()
-                  .transpose()?
-                  .map_or(0, |(key, _update)| key.value().1 + 1);
-
-                table.insert((room.as_str(), sequence), update.as_slice())?;
-
-                added += update.len() as u64;
-              }
-              Some(Write::Compact(snapshot)) => {
-                removed += Self::replace(&mut table, &room, &snapshot)?;
-                added += snapshot.len() as u64;
-              }
-              None => {}
-            }
-
-            completions.push(Completion::Ack { ack, outbox });
-          }
-          Request::Compact { room, snapshot } => {
-            removed += Self::replace(&mut table, &room, &snapshot)?;
-            added += snapshot.len() as u64;
-          }
-          Request::Image { image, reply } => {
-            let id = ImageId::random();
-
-            images.insert(id.as_str(), image.as_slice())?;
-
-            added += image.len() as u64;
-
-            completions.push(Completion::Image { id, reply });
-          }
-          Request::Load { reply, room } => {
-            let updates = table
-              .range((room.as_str(), 0)..=(room.as_str(), u64::MAX))?
-              .map(|result| {
-                result
-                  .map(|(key, update)| (key.value().1, update.value().to_vec()))
-              })
-              .collect::<Result<Vec<(u64, Vec<u8>)>, redb::StorageError>>()?;
-
-            completions.push(Completion::Load { reply, updates });
-          }
-          Request::Resolve { reply, view } => {
-            let room = rooms
-              .get(view.as_str())?
-              .map(|room| room.value().parse::<RoomId>().unwrap());
-
-            completions.push(Completion::Resolve { reply, room });
-          }
-          Request::View { reply, room } => {
-            let existing = views
-              .get(room.as_str())?
-              .map(|view| view.value().parse::<ViewId>().unwrap());
-
-            let view = if let Some(view) = existing {
-              view
-            } else {
-              let view = ViewId::random();
-
-              rooms.insert(view.as_str(), room.as_str())?;
-              views.insert(room.as_str(), view.as_str())?;
-
-              view
-            };
-
-            completions.push(Completion::View { reply, view });
-          }
-        }
-      }
+    for request in requests {
+      completions.extend(Self::handle(request, &mut tables)?);
     }
+
+    let (added, removed) = tables.sizes();
+
+    drop(tables);
 
     transaction.commit()?;
 
@@ -131,73 +38,114 @@ impl Storage {
     size.fetch_sub(removed, atomic::Ordering::Relaxed);
 
     for completion in completions {
-      match completion {
-        Completion::Ack { ack, outbox } => outbox.send(&ack),
-        Completion::Image { id, reply } => {
-          reply.send(id).ok();
-        }
-        Completion::Load { reply, updates } => {
-          reply.send(updates).ok();
-        }
-        Completion::Resolve { reply, room } => {
-          reply.send(room).ok();
-        }
-        Completion::View { reply, view } => {
-          reply.send(view).ok();
-        }
-      }
+      completion.send();
     }
 
     Ok(())
   }
 
-  pub(crate) async fn image(&self, id: ImageId) -> Result<Option<Vec<u8>>> {
-    let database = self.database.clone();
+  fn handle(
+    request: Request,
+    tables: &mut Tables,
+  ) -> Result<Option<Completion>, redb::StorageError> {
+    Ok(match request {
+      Request::Append {
+        ack,
+        images,
+        outbox,
+        room,
+        write,
+      } => {
+        match write {
+          Some(Write::Append(update)) => tables.append(&room, &update)?,
+          Some(Write::Compact(snapshot)) => tables.compact(&room, &snapshot)?,
+          None => {}
+        }
 
-    task::spawn_blocking(move || Self::read_image(&database, &id))
-      .await
-      .context(error::StorageTask)?
-      .context(error::ReadDatabase)
+        tables.reference(&images, &room)?;
+
+        Some(Completion::Ack { ack, outbox })
+      }
+      Request::Compact { room, snapshot } => {
+        tables.compact(&room, &snapshot)?;
+        None
+      }
+      Request::Delete { reply, room } => {
+        tables.delete(&room)?;
+        Some(Completion::Delete { reply })
+      }
+      Request::Hide { reply, room } => Some(Completion::View {
+        reply,
+        view: tables.hide(&room)?,
+      }),
+      Request::Image { image, reply, room } => Some(Completion::Image {
+        id: tables.insert_image(&image, &room)?,
+        reply,
+      }),
+      Request::Load { reply, room } => Some(Completion::Load {
+        reply,
+        updates: tables.load(&room)?,
+      }),
+      Request::Reference { images, room } => {
+        tables.reference(&images, &room)?;
+        None
+      }
+      Request::Resolve { reply, view } => Some(Completion::Resolve {
+        reply,
+        room: tables.resolve(&view)?,
+      }),
+      Request::View { reply, room } => Some(Completion::View {
+        reply,
+        view: tables.view(&room)?,
+      }),
+    })
   }
 
-  pub(crate) async fn insert_image(&self, image: Vec<u8>) -> Result<ImageId> {
-    let (reply, response) = oneshot::channel();
+  pub(crate) async fn hide(&self, room: RoomId) -> Result<Option<ViewId>> {
+    self.request(|reply| Request::Hide { reply, room }).await
+  }
 
-    self.reserve().await?.send(Request::Image { image, reply });
+  pub(crate) async fn image(&self, id: ImageId) -> Result<Option<Vec<u8>>> {
+    self
+      .read(move |database| Tables::read_image(database, &id))
+      .await
+  }
 
-    response.await.ok().context(error::StorageClosed)
+  pub(crate) async fn insert_image(
+    &self,
+    image: Vec<u8>,
+    room: RoomId,
+  ) -> Result<Option<ImageId>> {
+    self
+      .request(|reply| Request::Image { image, reply, room })
+      .await
   }
 
   pub(crate) fn is_full(&self) -> bool {
     self.size.load(atomic::Ordering::Relaxed) >= self.limit
   }
 
-  pub(crate) async fn load(&self, room: RoomId) -> Result<Vec<(u64, Vec<u8>)>> {
-    let (reply, response) = oneshot::channel();
+  pub(crate) async fn is_gone(&self, address: Address) -> Result<bool> {
+    self
+      .read(move |database| Tables::is_gone(database, &address))
+      .await
+  }
 
-    self.reserve().await?.send(Request::Load { reply, room });
-
-    response.await.ok().context(error::StorageClosed)
+  pub(crate) async fn load(
+    &self,
+    room: RoomId,
+  ) -> Result<Option<Vec<Vec<u8>>>> {
+    self.request(|reply| Request::Load { reply, room }).await
   }
 
   fn measure(database: &Database) -> Result<u64, redb::Error> {
     let transaction = database.begin_write()?;
 
-    let updates = transaction
-      .open_table(ROOM_ID_AND_SEQUENCE_TO_UPDATE)?
-      .iter()?
-      .map(|result| result.map(|(_key, update)| update.value().len() as u64))
-      .sum::<Result<u64, redb::StorageError>>()?;
-
-    let images = transaction
-      .open_table(IMAGE_ID_TO_IMAGE)?
-      .iter()?
-      .map(|result| result.map(|(_key, image)| image.value().len() as u64))
-      .sum::<Result<u64, redb::StorageError>>()?;
+    let size = Tables::open(&transaction)?.size()?;
 
     transaction.commit()?;
 
-    Ok(images + updates)
+    Ok(size)
   }
 
   pub(crate) fn open(
@@ -224,37 +172,27 @@ impl Storage {
     ))
   }
 
-  fn read_image(
-    database: &Database,
-    id: &ImageId,
-  ) -> Result<Option<Vec<u8>>, redb::Error> {
-    Ok(
-      database
-        .begin_read()?
-        .open_table(IMAGE_ID_TO_IMAGE)?
-        .get(id.as_str())?
-        .map(|image| image.value().to_vec()),
-    )
+  async fn read<T: Send + 'static>(
+    &self,
+    read: impl FnOnce(&Database) -> Result<T, redb::Error> + Send + 'static,
+  ) -> Result<T> {
+    let database = self.database.clone();
+
+    task::spawn_blocking(move || read(&database))
+      .await
+      .context(error::StorageTask)?
+      .context(error::ReadDatabase)
   }
 
-  fn replace(
-    table: &mut Table<(&str, u64), &[u8]>,
-    room: &RoomId,
-    snapshot: &[u8],
-  ) -> Result<u64, redb::StorageError> {
-    let mut removed = 0;
+  async fn request<T>(
+    &self,
+    request: impl FnOnce(oneshot::Sender<T>) -> Request,
+  ) -> Result<T> {
+    let (reply, response) = oneshot::channel();
 
-    table.retain_in(
-      (room.as_str(), 0)..=(room.as_str(), u64::MAX),
-      |_key, update| {
-        removed += update.len() as u64;
-        false
-      },
-    )?;
+    self.reserve().await?.send(request(reply));
 
-    table.insert((room.as_str(), 0), snapshot)?;
-
-    Ok(removed)
+    response.await.ok().context(error::StorageClosed)
   }
 
   pub(crate) async fn reserve(&self) -> Result<Permit<'_, Request>> {
@@ -267,11 +205,7 @@ impl Storage {
   }
 
   pub(crate) async fn resolve(&self, view: ViewId) -> Result<Option<RoomId>> {
-    let (reply, response) = oneshot::channel();
-
-    self.reserve().await?.send(Request::Resolve { reply, view });
-
-    response.await.ok().context(error::StorageClosed)
+    self.request(|reply| Request::Resolve { reply, view }).await
   }
 
   fn run(
@@ -291,11 +225,7 @@ impl Storage {
     Ok(())
   }
 
-  pub(crate) async fn view(&self, room: RoomId) -> Result<ViewId> {
-    let (reply, response) = oneshot::channel();
-
-    self.reserve().await?.send(Request::View { reply, room });
-
-    response.await.ok().context(error::StorageClosed)
+  pub(crate) async fn view(&self, room: RoomId) -> Result<Option<ViewId>> {
+    self.request(|reply| Request::View { reply, room }).await
   }
 }

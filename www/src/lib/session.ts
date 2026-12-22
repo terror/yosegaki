@@ -1,6 +1,7 @@
 import { Client } from '@/lib/client';
 import { isViewOnly, newDocumentId } from '@/lib/document-id';
 import { DocumentStore } from '@/lib/document-store';
+import { isGone } from '@/lib/documents';
 import { CHANGE_MERGE_SECONDS, commitMetadata, METADATA } from '@/lib/metadata';
 import { type Person, parsePerson } from '@/lib/person';
 import { Review } from '@/lib/review';
@@ -44,6 +45,7 @@ export type Snapshot = {
   editedAt: number;
   following: string | undefined;
   full: boolean;
+  gone: boolean;
   participants: Participant[];
   ready: boolean;
   saved: boolean;
@@ -72,6 +74,7 @@ export class Session extends Store<Snapshot> {
             full: code === UpdateStatusCode.PayloadTooLarge,
             status: RoomJoinStatus.Error,
           });
+          void this.check();
         }
       },
     }),
@@ -121,6 +124,7 @@ export class Session extends Store<Snapshot> {
       editedAt: 0,
       following: undefined,
       full: false,
+      gone: false,
       participants: [],
       ready: false,
       saved: false,
@@ -190,6 +194,20 @@ export class Session extends Store<Snapshot> {
     void this.connect();
   }
 
+  private async check(): Promise<void> {
+    try {
+      if ((await isGone(this.documentId)) && !this.destroyed) {
+        this.update({ gone: true });
+
+        if (this.viewing) {
+          await this.erase();
+        }
+      }
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
   private async connect(): Promise<void> {
     const { documentId } = this;
 
@@ -213,6 +231,10 @@ export class Session extends Store<Snapshot> {
                   ? RoomJoinStatus.Reconnecting
                   : status,
             });
+
+            if (status === RoomJoinStatus.Error) {
+              void this.check();
+            }
           },
           roomId: documentId,
         }),
@@ -269,6 +291,16 @@ export class Session extends Store<Snapshot> {
     for (const adaptor of this.adaptors) {
       adaptor.destroy();
     }
+  }
+
+  async erase(): Promise<void> {
+    const { store } = this;
+
+    this.store = undefined;
+
+    await store?.clear();
+
+    store?.close();
   }
 
   private flush(): void {

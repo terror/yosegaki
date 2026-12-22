@@ -16,6 +16,10 @@ test('document store', async () => {
   await foo.compact(Uint8Array.of(4));
 
   expect(await foo.load()).toEqual([Uint8Array.of(3), Uint8Array.of(4)]);
+
+  await foo.clear();
+
+  expect(await foo.load()).toEqual([]);
   expect(await bar.load()).toEqual([Uint8Array.of(1)]);
 
   foo.close();

@@ -54,6 +54,31 @@ impl Client {
     }
   }
 
+  pub(crate) fn expect_close(&mut self) {
+    let mut socket = self.socket.take().unwrap();
+
+    loop {
+      if let Message::Close(frame) = socket.read().unwrap() {
+        assert_eq!(u16::from(frame.unwrap().code), 1013);
+        break;
+      }
+    }
+  }
+
+  pub(crate) fn expect_rejection(&mut self, server: &Server) {
+    self.open(server);
+
+    self.join(CrdtType::Loro, self.document.oplog_vv().encode());
+
+    assert_matches!(
+      self.receive(),
+      Some(ProtocolMessage::JoinError { message, .. })
+        if message == "document not found",
+    );
+
+    self.disconnect();
+  }
+
   pub(crate) fn insert(&mut self, index: usize, s: &str) {
     let text = self.document.get_text("text");
 
@@ -64,7 +89,7 @@ impl Client {
     self.socket.is_some()
   }
 
-  pub(crate) fn join(&mut self, crdt: CrdtType, version: Vec<u8>) {
+  fn join(&mut self, crdt: CrdtType, version: Vec<u8>) {
     self.send(&ProtocolMessage::JoinRequest {
       auth: Vec::new(),
       crdt,
@@ -77,7 +102,7 @@ impl Client {
     Self::with_room("foo")
   }
 
-  pub(crate) fn open(&mut self, server: &Server) {
+  fn open(&mut self, server: &Server) {
     let (socket, _response) =
       tungstenite::connect(format!("ws://{}/api/sync", server.address()))
         .unwrap();

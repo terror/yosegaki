@@ -23,6 +23,16 @@ impl Rooms {
     cell
   }
 
+  pub(crate) async fn delete(self, id: RoomId) -> Result<bool> {
+    let Some(cell) = self.loaded(&id) else {
+      return Ok(false);
+    };
+
+    cell.get().unwrap().delete().await?;
+
+    Ok(true)
+  }
+
   pub(crate) async fn get(
     &self,
     address: &Address,
@@ -45,6 +55,18 @@ impl Rooms {
       .await?;
 
     Ok(Some(cell))
+  }
+
+  pub(crate) async fn hide(self, id: RoomId) -> Result<bool> {
+    let Some(cell) = self.loaded(&id) else {
+      return Ok(false);
+    };
+
+    if let Some(view) = self.storage.hide(id).await? {
+      cell.get().unwrap().revoke(view);
+    }
+
+    Ok(true)
   }
 
   pub(crate) fn is_loaded(&self, id: &RoomId) -> bool {
@@ -81,6 +103,6 @@ impl Rooms {
       return Ok(None);
     }
 
-    Ok(Some(Address::View(self.storage.view(id).await?)))
+    Ok(self.storage.view(id).await?.map(Address::View))
   }
 }

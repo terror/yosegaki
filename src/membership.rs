@@ -14,7 +14,7 @@ impl Membership {
     channel: Channel,
     outbox: &Outbox,
     version: &[u8],
-  ) -> Self {
+  ) -> Option<Self> {
     let membership = Self {
       address,
       cell,
@@ -24,9 +24,8 @@ impl Membership {
 
     membership
       .room()
-      .join(&membership.address, channel, outbox, version);
-
-    membership
+      .join(&membership.address, channel, outbox, version)
+      .then_some(membership)
   }
 
   pub(crate) fn room(&self) -> &Room {
