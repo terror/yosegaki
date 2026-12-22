@@ -23,6 +23,7 @@ export function Sidebar({
   onOpen,
   onSearch,
   people,
+  width,
 }: {
   className?: string;
   documentId: string | undefined;
@@ -32,14 +33,16 @@ export function Sidebar({
   onOpen: (documentId: string | undefined) => void;
   onSearch: () => void;
   people: People;
+  width?: number;
 }) {
   return (
     <nav
       aria-label='Documents'
       className={cn(
-        'flex w-62 shrink-0 flex-col gap-5 bg-sidebar px-2.5 py-3',
+        'flex shrink-0 flex-col gap-5 bg-sidebar px-2.5 py-3',
         className
       )}
+      style={{ width }}
     >
       <div className='flex items-center gap-1'>
         <DocumentLink

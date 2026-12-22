@@ -1,5 +1,6 @@
 import { Home } from '@/components/home';
 import { Mark } from '@/components/mark';
+import { ResizeHandle } from '@/components/resize-handle';
 import { Sidebar } from '@/components/sidebar';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -8,6 +9,7 @@ import { usePeople } from '@/hooks/use-people';
 import { useRecents } from '@/hooks/use-recents';
 import { useVisualViewport } from '@/hooks/use-visual-viewport';
 import type { Navigation } from '@/lib/navigation';
+import { sidebarWidth } from '@/lib/sidebar-width';
 import { readStorage, writeStorage } from '@/lib/storage';
 import { cn } from '@/lib/utils';
 import { MenuIcon } from 'lucide-react';
@@ -18,6 +20,8 @@ const Document = lazy(() => import('@/components/document'));
 const MAX_WATCHED = 30;
 
 const SIDEBAR_KEY = 'sidebar-hidden';
+
+const WIDTH_KEY = 'sidebar-width';
 
 function Loading() {
   return (
@@ -44,11 +48,22 @@ export default function App({ navigation }: { navigation: Navigation }) {
 
   const [sheet, setSheet] = useState(false);
 
+  const [width, setWidth] = useState(() =>
+    sidebarWidth(readStorage(WIDTH_KEY))
+  );
+
   useVisualViewport();
 
   const hide = (hidden: boolean) => {
     setHidden(hidden);
     writeStorage(SIDEBAR_KEY, hidden);
+  };
+
+  const resize = (value: number) => {
+    const width = sidebarWidth(value);
+
+    setWidth(width);
+    writeStorage(WIDTH_KEY, width);
   };
 
   const create = (initial?: string, cursor?: number) => {
@@ -103,13 +118,17 @@ export default function App({ navigation }: { navigation: Navigation }) {
   return (
     <div className='fixed inset-x-0 top-(--viewport-top,0px) flex h-(--viewport-height,100dvh)'>
       {!hidden && (
-        <Sidebar
-          {...sidebar}
-          className='border-r max-lg:hidden'
-          onHide={() => {
-            hide(true);
-          }}
-        />
+        <>
+          <Sidebar
+            {...sidebar}
+            className='border-r max-lg:hidden'
+            onHide={() => {
+              hide(true);
+            }}
+            width={width}
+          />
+          <ResizeHandle onResize={resize} width={width} />
+        </>
       )}
       <Sheet onOpenChange={setSheet} open={sheet}>
         <SheetContent

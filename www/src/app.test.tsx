@@ -3,6 +3,7 @@ import { Navigation } from '@/lib/navigation';
 import { loadPerson } from '@/lib/person';
 import { recents } from '@/lib/recents';
 import { Session } from '@/lib/session';
+import { readStorage } from '@/lib/storage';
 import {
   act,
   cleanup,
@@ -94,6 +95,24 @@ test('documents can be started, found, and reopened', async () => {
   expect(
     sidebar.getByRole('link', { name: 'bob' }).getAttribute('aria-current')
   ).toBe('page');
+
+  const handle = screen.getByRole('separator', { name: 'Resize sidebar' });
+
+  fireEvent.pointerDown(handle, { clientX: 250, pointerId: 1 });
+  fireEvent.pointerMove(handle, { clientX: 302, pointerId: 1 });
+  fireEvent.pointerUp(handle, { clientX: 302, pointerId: 1 });
+  fireEvent.pointerMove(handle, { clientX: 350, pointerId: 1 });
+
+  expect(readStorage('sidebar-width')).toBe(300);
+
+  fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+
+  expect(readStorage('sidebar-width')).toBe(284);
+  expect(screen.getByRole('navigation').style.width).toBe('284px');
+
+  fireEvent.doubleClick(handle);
+
+  expect(readStorage('sidebar-width')).toBe(248);
 
   fireEvent.click(sidebar.getByRole('button', { name: 'Hide sidebar' }));
 
