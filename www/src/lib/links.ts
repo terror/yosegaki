@@ -1,7 +1,8 @@
+import { createMenu, menuTheme } from '@/lib/selection-menu';
 import { hasCommandModifier } from '@/lib/shortcuts';
 import { syntaxTree } from '@codemirror/language';
-import type { EditorState } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
+import { type EditorState, StateField } from '@codemirror/state';
+import { EditorView, showTooltip, type Tooltip } from '@codemirror/view';
 
 const PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
 
@@ -32,22 +33,69 @@ export function linkAt(
   }
 }
 
-export const links = EditorView.domEventHandlers({
-  mousedown(event, view) {
-    if (event.button !== 0 || !hasCommandModifier(event)) {
-      return false;
+function openLinkAt(event: MouseEvent, view: EditorView): boolean {
+  const position = view.posAtCoords(event);
+
+  const link = position === null ? undefined : linkAt(view.state, position);
+
+  if (!link) {
+    return false;
+  }
+
+  openLink(link);
+
+  return true;
+}
+
+function openLink(link: string): void {
+  window.open(link, '_blank', 'noopener,noreferrer');
+}
+
+const menu = StateField.define<Tooltip | null>({
+  create: () => null,
+  provide: (field) => showTooltip.from(field),
+  update(value, { docChanged, selection, state }) {
+    if (docChanged || state.readOnly) {
+      return null;
     }
 
-    const position = view.posAtCoords(event);
-
-    const link = position === null ? undefined : linkAt(view.state, position);
-
-    if (!link) {
-      return false;
+    if (!selection) {
+      return value;
     }
 
-    window.open(link, '_blank', 'noopener,noreferrer');
+    const { empty, head } = selection.main;
 
-    return true;
+    const link = empty ? linkAt(state, head) : undefined;
+
+    return link
+      ? {
+          create: () =>
+            createMenu([
+              {
+                label: 'Open link',
+                run: () => {
+                  openLink(link);
+                },
+              },
+            ]),
+          pos: head,
+        }
+      : null;
   },
 });
+
+export const links = [
+  EditorView.domEventHandlers({
+    click: (event, view) =>
+      view.state.readOnly &&
+      view.state.selection.main.empty &&
+      openLinkAt(event, view),
+    mousedown: (event, view) =>
+      event.button === 0 &&
+      !view.state.readOnly &&
+      hasCommandModifier(event) &&
+      openLinkAt(event, view),
+  }),
+  menu,
+  menuTheme,
+];

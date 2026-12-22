@@ -202,6 +202,14 @@ export default function Document({
 
   const name = title || (!ready && known?.title) || 'Untitled';
 
+  const message =
+    (viewing ? describeViewStatus(snapshot) : describeStatus(snapshot)) ||
+    (draft && 'Suggesting. Others see this when you send it.') ||
+    (followed && `Following ${followed.name}`) ||
+    (viewing ? 'View only' : '');
+
+  const lead = (/\.(?= )/.exec(message)?.index ?? message.length) + 1;
+
   const self = participants.find(({ self }) => self);
 
   const follow = (peer: string | undefined) => {
@@ -448,12 +456,8 @@ export default function Document({
         {menu}
         <h1 className='truncate font-medium'>{name}</h1>
         <output className='truncate text-caption text-muted-foreground'>
-          {(viewing
-            ? describeViewStatus(snapshot)
-            : describeStatus(snapshot)) ||
-            (draft && 'Suggesting. Others see this when you send it.') ||
-            (followed && `Following ${followed.name}`) ||
-            (viewing && 'View only')}
+          {message.slice(0, lead)}
+          <span className='max-sm:hidden'>{message.slice(lead)}</span>
         </output>
         <div className='ml-auto flex shrink-0 items-center gap-1 sm:gap-2'>
           <Avatars
@@ -497,7 +501,7 @@ export default function Document({
               render={
                 <Button
                   aria-label='More'
-                  className='max-sm:hidden'
+                  className='max-sm:size-11'
                   disabled={!ready}
                   size='icon'
                   title='More'
@@ -511,6 +515,15 @@ export default function Document({
               align='end'
               className='w-56 shadow-popover ring-0'
             >
+              {!draft && (
+                <DropdownMenuItem
+                  className='min-h-8 sm:hidden pointer-coarse:min-h-11'
+                  onClick={showHistory}
+                >
+                  <HistoryIcon strokeWidth={1.75} />
+                  Show history
+                </DropdownMenuItem>
+              )}
               {exports.map((action) => (
                 <MenuAction action={action} key={action.key} />
               ))}

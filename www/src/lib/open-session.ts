@@ -1,12 +1,25 @@
 import { loadPerson } from '@/lib/person';
 import type { Session } from '@/lib/session';
 
+let runtime: Promise<unknown> | undefined;
+
+async function startRuntime(): Promise<void> {
+  runtime ??= import('loro-crdt/web/loro_wasm.js').then(
+    async ({ default: init }) => init()
+  );
+
+  try {
+    await runtime;
+  } catch (error) {
+    runtime = undefined;
+    throw error;
+  }
+}
+
 export async function loadModules() {
   const [{ Session }] = await Promise.all([
     import('@/lib/session'),
-    import('loro-crdt/web/loro_wasm.js').then(async ({ default: init }) =>
-      init()
-    ),
+    startRuntime(),
   ]);
 
   return { Session };

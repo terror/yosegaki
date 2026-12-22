@@ -133,6 +133,7 @@ function decorate(
 
   const isSelected = (from: number, to: number) =>
     focused &&
+    !state.readOnly &&
     selection.ranges.some((range) => range.from <= to && range.to >= from);
 
   const isActive = (position: number) => {
@@ -268,7 +269,20 @@ function decorate(
         case 'FencedCode':
           styleLines('cm-code-block', node);
           break;
+        case 'CodeInfo':
+          mark('cm-code-info', from, to);
+          break;
         case 'CodeMark':
+          if (
+            parent?.name === 'FencedCode' &&
+            to === doc.lineAt(from).to &&
+            !isActive(from)
+          ) {
+            styleLines('cm-code-fence', node);
+          }
+
+          hide(from, to);
+          break;
         case 'EmphasisMark':
         case 'StrikethroughMark':
           hide(from, to);
@@ -438,6 +452,11 @@ const theme = EditorView.baseTheme({
     fontFamily: 'var(--font-mono)',
     fontSize: '0.875em',
     fontVariantLigatures: 'none',
+  },
+  '.cm-code-fence': { lineHeight: '12px' },
+  '.cm-code-info': {
+    color: 'var(--muted-foreground)',
+    fontSize: 'var(--text-caption)',
   },
   '.cm-code-block-first': {
     borderRadius: 'var(--radius-md) var(--radius-md) 0 0',

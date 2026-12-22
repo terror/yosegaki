@@ -1,15 +1,20 @@
 import { livePreview } from '@/lib/live-preview';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { forceParsing } from '@codemirror/language';
+import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { expect, test } from 'bun:test';
 
 const PARSE_TIMEOUT = 4000;
 
-function open(doc: string) {
+function open(doc: string, readOnly = false) {
   const view = new EditorView({
     doc,
-    extensions: [markdown({ base: markdownLanguage }), livePreview],
+    extensions: [
+      EditorState.readOnly.of(readOnly),
+      markdown({ base: markdownLanguage }),
+      livePreview,
+    ],
     parent: document.body,
   });
 
@@ -66,6 +71,30 @@ test('images on this server are shown', () => {
 
   expect(lines()[0]).toBe('![foo](/images/bar)');
   expect(sources()).toEqual([['foo', 'http://localhost/images/bar']]);
+
+  view.destroy();
+});
+
+test('code fences are collapsed', () => {
+  const { lines, view } = open('```foo\nbar\n```');
+
+  expect(lines()).toEqual(['foo', 'bar', '']);
+  expect(view.contentDOM.querySelector('.cm-code-info')?.textContent).toBe(
+    'foo'
+  );
+  expect(view.contentDOM.querySelectorAll('.cm-code-fence')).toHaveLength(1);
+
+  view.destroy();
+});
+
+test('syntax stays hidden from people who cannot edit', () => {
+  const { lines, view } = open('# foo', true);
+
+  Object.defineProperty(view, 'hasFocus', { value: true });
+
+  view.dispatch({ selection: { anchor: 0 } });
+
+  expect(lines()).toEqual(['foo']);
 
   view.destroy();
 });

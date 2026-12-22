@@ -135,10 +135,15 @@ test('offline edits merge after reconnecting', async () => {
 
   window.dispatchEvent(new Event('online'));
 
-  await waitFor(() => {
-    expect(foo.text()).toHaveLength(6);
-    expect(bar.text()).toBe(foo.text());
-  });
+  await waitFor(
+    () => {
+      expect(foo.text()).toHaveLength(6);
+      expect(bar.text()).toBe(foo.text());
+      expect(foo.session.getSnapshot().status).toBe('joined');
+      expect(bar.session.getSnapshot().status).toBe('joined');
+    },
+    { timeout: 4000 }
+  );
 
   foo.close();
   bar.close();

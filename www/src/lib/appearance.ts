@@ -11,7 +11,7 @@ const highlightStyle = HighlightStyle.define([
   { fontWeight: '600', tag: tags.strong },
   { fontStyle: 'italic', tag: tags.emphasis },
   { tag: tags.strikethrough, textDecoration: 'line-through' },
-  { tag: tags.link, textDecoration: 'underline' },
+  { tag: [tags.link, tags.url], textDecoration: 'underline' },
   { fontFamily: 'var(--font-mono)', fontSize: '0.9em', tag: tags.monospace },
   {
     color: 'var(--muted-foreground)',
@@ -21,7 +21,11 @@ const highlightStyle = HighlightStyle.define([
 ]);
 
 const theme = EditorView.theme({
-  '&': { backgroundColor: 'transparent', height: '100%' },
+  '&': {
+    backgroundColor: 'transparent',
+    height: '100%',
+    isolation: 'isolate',
+  },
   '&.cm-focused': { outline: 'none' },
   '.cm-content': {
     caretColor: 'var(--foreground)',

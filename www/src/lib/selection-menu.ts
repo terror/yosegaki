@@ -1,4 +1,4 @@
-import { EditorState, type Extension } from '@codemirror/state';
+import type { EditorState, Extension } from '@codemirror/state';
 import { EditorView, showTooltip, type TooltipView } from '@codemirror/view';
 
 type Item = {
@@ -6,9 +6,11 @@ type Item = {
   run: () => void;
 };
 
-const theme = EditorView.theme({
-  '&:has(.cm-content:active) .cm-selection-menu': { visibility: 'hidden' },
-  '&:not(.cm-focused) .cm-selection-menu': { display: 'none' },
+export const menuTheme = EditorView.theme({
+  '&:has(.cm-content:active) .cm-tooltip.cm-selection-menu': {
+    visibility: 'hidden',
+  },
+  '&:not(.cm-focused) .cm-tooltip.cm-selection-menu': { display: 'none' },
   '.cm-selection-menu button': {
     '&:hover': { backgroundColor: 'var(--accent)' },
     background: 'none',
@@ -31,35 +33,37 @@ const theme = EditorView.theme({
   },
 });
 
+export function createMenu(items: Item[]): TooltipView {
+  const dom = document.createElement('div');
+
+  dom.className = 'cm-selection-menu';
+
+  for (const { label, run } of items) {
+    const button = document.createElement('button');
+
+    button.tabIndex = -1;
+    button.textContent = label;
+    button.type = 'button';
+
+    button.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+    });
+
+    button.addEventListener('click', run);
+
+    dom.append(button);
+  }
+
+  return { dom };
+}
+
 export function selectionMenu(items: Item[]): Extension {
-  const create = (): TooltipView => {
-    const dom = document.createElement('div');
-
-    dom.className = 'cm-selection-menu';
-
-    for (const { label, run } of items) {
-      const button = document.createElement('button');
-
-      button.tabIndex = -1;
-      button.textContent = label;
-      button.type = 'button';
-
-      button.addEventListener('mousedown', (event) => {
-        event.preventDefault();
-      });
-
-      button.addEventListener('click', run);
-
-      dom.append(button);
-    }
-
-    return { dom };
-  };
+  const create = () => createMenu(items);
 
   return [
     showTooltip.compute(['selection'], ({ selection }: EditorState) =>
       selection.main.empty ? null : { create, pos: selection.main.to }
     ),
-    theme,
+    menuTheme,
   ];
 }

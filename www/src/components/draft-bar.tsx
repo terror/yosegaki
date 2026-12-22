@@ -38,7 +38,7 @@ export function DraftBar({ draft, review }: { draft: Draft; review: Review }) {
     >
       <Input
         aria-label='Note'
-        className='min-w-60 flex-1 pointer-coarse:h-11'
+        className='min-w-60 flex-1 max-sm:basis-full pointer-coarse:h-11'
         onChange={(event) => {
           setNote(event.target.value);
         }}
@@ -46,7 +46,7 @@ export function DraftBar({ draft, review }: { draft: Draft; review: Review }) {
         value={note}
       />
       <Button
-        className='pointer-coarse:h-11'
+        className='max-sm:ml-auto pointer-coarse:h-11'
         onClick={() => {
           review.discard();
         }}
