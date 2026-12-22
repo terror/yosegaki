@@ -19,6 +19,7 @@ use {
 };
 
 mod client;
+mod images;
 mod serve;
 mod server;
 mod sync;

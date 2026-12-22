@@ -4,17 +4,12 @@ use super::*;
 pub(crate) struct ViewId(RoomId);
 
 impl ViewId {
-  const LENGTH: usize = 22;
-
   pub(crate) fn as_str(&self) -> &str {
     self.0.as_str()
   }
 
   pub(crate) fn random() -> Self {
-    Alphanumeric
-      .sample_string(&mut rand::rng(), Self::LENGTH)
-      .parse()
-      .unwrap()
+    Self(RoomId::random())
   }
 }
 

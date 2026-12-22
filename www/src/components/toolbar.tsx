@@ -10,6 +10,7 @@ import type { Command } from '@codemirror/view';
 import {
   BoldIcon,
   HeadingIcon,
+  ImageIcon,
   ItalicIcon,
   ListChecksIcon,
   ListIcon,
@@ -26,15 +27,17 @@ const ITEMS = [
 
 export function Toolbar({
   onComment,
+  onImage,
   onRun,
 }: {
   onComment: (() => void) | undefined;
+  onImage: () => void;
   onRun: (command: Command) => void;
 }) {
   return (
     <div
       aria-label='Formatting'
-      className='flex shrink-0 justify-between border-t px-3 py-1 sm:hidden'
+      className='flex shrink-0 justify-between border-t px-1 py-1 sm:hidden'
       role='toolbar'
     >
       {ITEMS.map(({ command, icon: Icon, label }) => (
@@ -54,6 +57,15 @@ export function Toolbar({
           <Icon strokeWidth={1.75} />
         </Button>
       ))}
+      <Button
+        aria-label='Add an image'
+        className='size-11'
+        onClick={onImage}
+        size='icon'
+        variant='ghost'
+      >
+        <ImageIcon strokeWidth={1.75} />
+      </Button>
       {onComment && (
         <Button
           aria-label='Comment'

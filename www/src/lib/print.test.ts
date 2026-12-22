@@ -6,12 +6,16 @@ function page() {
 }
 
 test('printing shows the whole document', () => {
-  const disable = enablePrinting(() => '# foo\n\n![bar](https://baz)');
+  const disable = enablePrinting(
+    () => '# foo\n\n![bar](https://baz)![bob](/images/foo)'
+  );
 
   window.dispatchEvent(new Event('beforeprint'));
 
   expect(page()?.shadowRoot?.querySelector('h1')?.textContent).toBe('foo');
-  expect(page()?.shadowRoot?.querySelector('p')?.innerHTML).toBe('bar');
+  expect(page()?.shadowRoot?.querySelector('p')?.innerHTML).toBe(
+    'bar<img src="/images/foo" alt="bob">'
+  );
 
   window.dispatchEvent(new Event('afterprint'));
 

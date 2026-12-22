@@ -1,5 +1,8 @@
 use super::*;
 
+const IMAGE_ID_TO_IMAGE: TableDefinition<&str, &[u8]> =
+  TableDefinition::new("IMAGE_ID_TO_IMAGE");
+
 const ROOM_ID_AND_SEQUENCE_TO_UPDATE: TableDefinition<(&str, u64), &[u8]> =
   TableDefinition::new("ROOM_ID_AND_SEQUENCE_TO_UPDATE");
 
@@ -11,6 +14,7 @@ const VIEW_ID_TO_ROOM_ID: TableDefinition<&str, &str> =
 
 #[derive(Clone)]
 pub(crate) struct Storage {
+  database: Arc<Database>,
   limit: u64,
   sender: mpsc::Sender<Request>,
   size: Arc<AtomicU64>,
@@ -34,6 +38,7 @@ impl Storage {
     let mut completions = Vec::new();
 
     {
+      let mut images = transaction.open_table(IMAGE_ID_TO_IMAGE)?;
       let mut table = transaction.open_table(ROOM_ID_AND_SEQUENCE_TO_UPDATE)?;
       let mut rooms = transaction.open_table(VIEW_ID_TO_ROOM_ID)?;
       let mut views = transaction.open_table(ROOM_ID_TO_VIEW_ID)?;
@@ -70,6 +75,15 @@ impl Storage {
           Request::Compact { room, snapshot } => {
             removed += Self::replace(&mut table, &room, &snapshot)?;
             added += snapshot.len() as u64;
+          }
+          Request::Image { image, reply } => {
+            let id = ImageId::random();
+
+            images.insert(id.as_str(), image.as_slice())?;
+
+            added += image.len() as u64;
+
+            completions.push(Completion::Image { id, reply });
           }
           Request::Load { reply, room } => {
             let updates = table
@@ -119,6 +133,9 @@ impl Storage {
     for completion in completions {
       match completion {
         Completion::Ack { ack, outbox } => outbox.send(&ack),
+        Completion::Image { id, reply } => {
+          reply.send(id).ok();
+        }
         Completion::Load { reply, updates } => {
           reply.send(updates).ok();
         }
@@ -132,6 +149,23 @@ impl Storage {
     }
 
     Ok(())
+  }
+
+  pub(crate) async fn image(&self, id: ImageId) -> Result<Option<Vec<u8>>> {
+    let database = self.database.clone();
+
+    task::spawn_blocking(move || Self::read_image(&database, &id))
+      .await
+      .context(error::StorageTask)?
+      .context(error::ReadDatabase)
+  }
+
+  pub(crate) async fn insert_image(&self, image: Vec<u8>) -> Result<ImageId> {
+    let (reply, response) = oneshot::channel();
+
+    self.reserve().await?.send(Request::Image { image, reply });
+
+    response.await.ok().context(error::StorageClosed)
   }
 
   pub(crate) fn is_full(&self) -> bool {
@@ -149,15 +183,21 @@ impl Storage {
   fn measure(database: &Database) -> Result<u64, redb::Error> {
     let transaction = database.begin_write()?;
 
-    let size = transaction
+    let updates = transaction
       .open_table(ROOM_ID_AND_SEQUENCE_TO_UPDATE)?
       .iter()?
       .map(|result| result.map(|(_key, update)| update.value().len() as u64))
       .sum::<Result<u64, redb::StorageError>>()?;
 
+    let images = transaction
+      .open_table(IMAGE_ID_TO_IMAGE)?
+      .iter()?
+      .map(|result| result.map(|(_key, image)| image.value().len() as u64))
+      .sum::<Result<u64, redb::StorageError>>()?;
+
     transaction.commit()?;
 
-    Ok(size)
+    Ok(images + updates)
   }
 
   pub(crate) fn open(
@@ -165,7 +205,7 @@ impl Storage {
     limit: u64,
   ) -> Result<(Self, JoinHandle<Result>)> {
     let database =
-      Database::create(path).context(error::OpenDatabase { path })?;
+      Arc::new(Database::create(path).context(error::OpenDatabase { path })?);
 
     let size = Arc::new(AtomicU64::new(
       Self::measure(&database).context(error::ReadDatabase)?,
@@ -175,12 +215,26 @@ impl Storage {
 
     Ok((
       Self {
+        database: database.clone(),
         limit,
         sender,
         size: size.clone(),
       },
       task::spawn_blocking(move || Self::run(&database, receiver, &size)),
     ))
+  }
+
+  fn read_image(
+    database: &Database,
+    id: &ImageId,
+  ) -> Result<Option<Vec<u8>>, redb::Error> {
+    Ok(
+      database
+        .begin_read()?
+        .open_table(IMAGE_ID_TO_IMAGE)?
+        .get(id.as_str())?
+        .map(|image| image.value().to_vec()),
+    )
   }
 
   fn replace(

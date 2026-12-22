@@ -1,4 +1,17 @@
 import { STYLES, toHtml } from '@/lib/export';
+import { imagePaths, ownImage } from '@/lib/images';
+
+export async function printDocument(markdown: string): Promise<void> {
+  const images = imagePaths(toHtml(markdown)).map((path) => {
+    const image = new Image();
+    image.src = path;
+    return image;
+  });
+
+  await Promise.allSettled(images.map(async (image) => image.decode()));
+
+  window.print();
+}
 
 export function enablePrinting(markdown: () => string): () => void {
   let page: HTMLElement | undefined;
@@ -16,7 +29,9 @@ export function enablePrinting(markdown: () => string): () => void {
     template.innerHTML = `<style>${STYLES}</style>${toHtml(markdown())}`;
 
     for (const image of template.content.querySelectorAll('img')) {
-      image.replaceWith(image.alt);
+      if (!ownImage(image.getAttribute('src') ?? '')) {
+        image.replaceWith(image.alt);
+      }
     }
 
     page = document.createElement('div');

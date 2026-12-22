@@ -1,4 +1,5 @@
 import { cursors, setCursors } from '@/lib/cursors';
+import { imageUpload } from '@/lib/image-upload';
 import { type Mark, marks, proposedMarks, setMarks } from '@/lib/marks';
 import { selectionMenu } from '@/lib/selection-menu';
 import type { Session } from '@/lib/session';
@@ -12,7 +13,10 @@ const SCROLL_MARGIN = 96;
 
 function documentTitle(doc: Text): string {
   for (const line of doc.iterLines(1, Math.min(doc.lines, TITLE_LINES) + 1)) {
-    const title = line.replace(/^#+\s+/, '').trim();
+    const title = line
+      .replace(/^#+\s+/, '')
+      .replaceAll(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .trim();
 
     if (title) {
       return title;
@@ -139,6 +143,7 @@ export function createEditor(parent: HTMLElement, session: Session) {
       session.viewing
         ? []
         : [
+            imageUpload(session.documentId),
             keymap.of([
               { key: 'Mod-Alt-m', preventDefault: true, run: compose },
             ]),

@@ -47,6 +47,29 @@ test.each([
   view.destroy();
 });
 
+test('images on this server are shown', () => {
+  const { lines, view } = open(
+    '![foo](/images/bar)\n![foo](https://foo.com/images/bar)'
+  );
+
+  const sources = () =>
+    [...view.contentDOM.querySelectorAll<HTMLImageElement>('.cm-image')].map(
+      ({ alt, src }) => [alt, src]
+    );
+
+  expect(lines()).toEqual(['', '![foo](https://foo.com/images/bar)']);
+  expect(sources()).toEqual([['foo', 'http://localhost/images/bar']]);
+
+  Object.defineProperty(view, 'hasFocus', { value: true });
+
+  view.dispatch({ selection: { anchor: 0 } });
+
+  expect(lines()[0]).toBe('![foo](/images/bar)');
+  expect(sources()).toEqual([['foo', 'http://localhost/images/bar']]);
+
+  view.destroy();
+});
+
 test('syntax shows on the line being edited', () => {
   const { lines, view } = open('**foo**\n- **bar**\n\n# baz');
 

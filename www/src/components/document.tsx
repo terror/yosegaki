@@ -17,8 +17,9 @@ import { useCopyLink } from '@/hooks/use-copy-link';
 import type { Dialog } from '@/hooks/use-dialog';
 import { useRecents } from '@/hooks/use-recents';
 import { download, fileName, toPage } from '@/lib/export';
+import { embedImages, linkImages } from '@/lib/images';
 import { savePerson } from '@/lib/person';
-import { enablePrinting } from '@/lib/print';
+import { enablePrinting, printDocument } from '@/lib/print';
 import { recents } from '@/lib/recents';
 import type { Session, Snapshot } from '@/lib/session';
 import { cn } from '@/lib/utils';
@@ -31,6 +32,7 @@ import {
   FilePenIcon,
   FileTextIcon,
   HistoryIcon,
+  ImageIcon,
   LinkIcon,
   MessageSquareIcon,
   PrinterIcon,
@@ -39,6 +41,7 @@ import {
   type ReactNode,
   use,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
@@ -132,6 +135,8 @@ export default function Document({
 
   const [past, setPast] = useState(false);
 
+  const picker = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !dialog) {
@@ -192,6 +197,14 @@ export default function Document({
     setPast(true);
   };
 
+  const downloadPage = async () => {
+    download(
+      fileName(name, 'html'),
+      'text/html',
+      await embedImages(toPage(name, session.text.toString()))
+    );
+  };
+
   const exports = [
     {
       icon: FileTextIcon,
@@ -201,7 +214,7 @@ export default function Document({
         download(
           fileName(name, 'md'),
           'text/markdown',
-          session.text.toString()
+          linkImages(session.text.toString())
         );
       },
     },
@@ -209,21 +222,13 @@ export default function Document({
       icon: FileCodeIcon,
       key: 'html',
       label: 'Download as a web page',
-      run: () => {
-        download(
-          fileName(name, 'html'),
-          'text/html',
-          toPage(name, session.text.toString())
-        );
-      },
+      run: () => void downloadPage(),
     },
     {
       icon: PrinterIcon,
       key: 'print',
       label: 'Print or save as PDF',
-      run: () => {
-        window.print();
-      },
+      run: () => void printDocument(session.text.toString()),
     },
   ];
 
@@ -251,6 +256,18 @@ export default function Document({
             label: 'Comment',
             run: () => {
               session.compose();
+            },
+          },
+        ]),
+    ...(viewing || !ready
+      ? []
+      : [
+          {
+            icon: ImageIcon,
+            key: 'image',
+            label: 'Add an image',
+            run: () => {
+              picker.current?.click();
             },
           },
         ]),
@@ -390,7 +407,7 @@ export default function Document({
       </header>
       <main className='flex min-h-0 flex-1 flex-col' inert={past}>
         <div className='relative flex min-h-0 flex-1'>
-          {ready && <Editor draft={draft} session={session} />}
+          {ready && <Editor draft={draft} picker={picker} session={session} />}
           {ready && reviewing && (
             <ReviewPanel
               className={cn(open === undefined && 'max-md:hidden')}

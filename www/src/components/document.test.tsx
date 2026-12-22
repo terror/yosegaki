@@ -289,7 +289,10 @@ test('documents can be downloaded', async () => {
     });
   }
 
-  expect(names).toEqual(['foo.md', 'foo.html']);
+  await waitFor(() => {
+    expect(names).toEqual(['foo.md', 'foo.html']);
+  });
+
   expect(await blobs[0].text()).toBe('# foo');
   expect(await blobs[1].text()).toBe(toPage('foo', '# foo'));
 

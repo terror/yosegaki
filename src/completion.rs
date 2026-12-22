@@ -5,6 +5,10 @@ pub(crate) enum Completion {
     ack: ProtocolMessage,
     outbox: Outbox,
   },
+  Image {
+    id: ImageId,
+    reply: oneshot::Sender<ImageId>,
+  },
   Load {
     reply: oneshot::Sender<Vec<(u64, Vec<u8>)>>,
     updates: Vec<(u64, Vec<u8>)>,

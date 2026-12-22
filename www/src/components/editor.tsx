@@ -2,14 +2,17 @@ import { Toolbar } from '@/components/toolbar';
 import type { Draft } from '@/lib/draft';
 import { createDraftEditor } from '@/lib/draft-editor';
 import { createEditor } from '@/lib/editor';
+import { insertImages } from '@/lib/image-upload';
 import type { Session } from '@/lib/session';
-import { useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
 
 export function Editor({
   draft,
+  picker,
   session,
 }: {
   draft: Draft | undefined;
+  picker: RefObject<HTMLInputElement | null>;
   session: Session;
 }) {
   const parent = useRef<HTMLDivElement>(null);
@@ -24,7 +27,12 @@ export function Editor({
 
   useEffect(() => {
     const current = draft
-      ? createDraftEditor(parent.current!, draft, session.review.author())
+      ? createDraftEditor(
+          parent.current!,
+          draft,
+          session.review.author(),
+          session.documentId
+        )
       : createEditor(parent.current!, session);
 
     editor.current = current;
@@ -63,8 +71,27 @@ export function Editor({
   return (
     <div className='flex min-w-0 flex-1 flex-col'>
       <div className='min-h-0 flex-1' ref={parent} />
+      <input
+        accept='image/*'
+        aria-label='Image files'
+        hidden
+        multiple
+        onChange={(event) => {
+          if (editor.current) {
+            insertImages(editor.current.view, event.target.files ?? []);
+            editor.current.view.focus();
+          }
+
+          event.target.value = '';
+        }}
+        ref={picker}
+        type='file'
+      />
       {!session.viewing && (
         <Toolbar
+          onImage={() => {
+            picker.current?.click();
+          }}
           onComment={
             draft
               ? undefined

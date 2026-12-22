@@ -1,4 +1,5 @@
 import type { Draft } from '@/lib/draft';
+import { imageUpload } from '@/lib/image-upload';
 import { draftMarks, marks, setMarks } from '@/lib/marks';
 import type { Person } from '@/lib/person';
 import { createTextView } from '@/lib/text-view';
@@ -7,11 +8,13 @@ import { EditorView } from '@codemirror/view';
 export function createDraftEditor(
   parent: HTMLElement,
   draft: Draft,
-  author: Person
+  author: Person,
+  documentId: string
 ) {
   const { destroy, view } = createTextView(parent, draft, {
     extensions: [
       EditorView.contentAttributes.of({ 'aria-label': 'Suggested text' }),
+      imageUpload(documentId),
       marks,
     ],
   });

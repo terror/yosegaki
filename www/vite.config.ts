@@ -67,6 +67,7 @@ export default defineConfig({
     proxy: {
       '/api': { target: 'http://127.0.0.1:8080', ws: true },
       '/health': 'http://127.0.0.1:8080',
+      '/images': 'http://127.0.0.1:8080',
     },
   },
 });

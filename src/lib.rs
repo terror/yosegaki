@@ -3,6 +3,7 @@ use {
     address::Address, arguments::Arguments, assets::Assets, channel::Channel,
     clients::Clients, completion::Completion, connection::Connection,
     context::Context, error::Error, fragments::Fragments, frame::Frame,
+    image_id::ImageId, image_type::ImageType, images::Images,
     membership::Membership, outbox::Outbox, person::Person, presence::Presence,
     request::Request, room::Room, room_id::RoomId, room_id_error::RoomIdError,
     rooms::Rooms, server::Server, storage::Storage, subcommand::Subcommand,
@@ -10,6 +11,7 @@ use {
   },
   axum::{
     Json, Router,
+    body::{self, Body},
     extract::{
       ConnectInfo, Path, Query, State,
       ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade, close_code},
@@ -30,7 +32,7 @@ use {
     MessageType, Permission, ProtocolMessage, UpdateStatusCode,
   },
   rand::distr::{Alphanumeric, SampleString},
-  redb::{Database, ReadableTable, Table, TableDefinition},
+  redb::{Database, ReadableDatabase, ReadableTable, Table, TableDefinition},
   rust_embed::{EmbeddedFile, RustEmbed},
   serde::Serialize,
   snafu::{ErrorCompat, OptionExt, ResultExt, Snafu, ensure},
@@ -81,6 +83,9 @@ mod context;
 mod error;
 mod fragments;
 mod frame;
+mod image_id;
+mod image_type;
+mod images;
 mod membership;
 mod outbox;
 mod person;

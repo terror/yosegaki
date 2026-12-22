@@ -1,3 +1,4 @@
+import { ownImage } from '@/lib/images';
 import { syntaxTree } from '@codemirror/language';
 import {
   type EditorState,
@@ -71,6 +72,38 @@ class CheckboxWidget extends WidgetType {
     mark.append(checkbox);
 
     return mark;
+  }
+}
+
+class ImageWidget extends WidgetType {
+  constructor(
+    private readonly alt: string,
+    private readonly source: string
+  ) {
+    super();
+  }
+
+  override eq(other: ImageWidget): boolean {
+    return this.alt === other.alt && this.source === other.source;
+  }
+
+  override ignoreEvent(): boolean {
+    return false;
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
+    const image = document.createElement('img');
+
+    image.alt = this.alt;
+    image.className = 'cm-image';
+    image.draggable = false;
+    image.src = this.source;
+
+    image.addEventListener('load', () => {
+      view.requestMeasure();
+    });
+
+    return image;
   }
 }
 
@@ -188,6 +221,31 @@ function decorate(
     decorations.push(Decoration.replace({ widget }).range(from, end));
   };
 
+  const decorateImage = ({ from, node, to }: SyntaxNodeRef) => {
+    const url = node.getChild('URL');
+
+    const source = url && ownImage(doc.sliceString(url.from, url.to));
+
+    if (!source || to > doc.lineAt(from).to) {
+      return true;
+    }
+
+    const [open, close] = node.getChildren('LinkMark');
+
+    const widget = new ImageWidget(
+      doc.sliceString(open.to, close.from),
+      source
+    );
+
+    decorations.push(
+      isActive(from)
+        ? Decoration.widget({ side: 1, widget }).range(to)
+        : Decoration.replace({ widget }).range(from, to)
+    );
+
+    return false;
+  };
+
   syntaxTree(state).iterate({
     enter(node) {
       const { from, name, to } = node;
@@ -235,6 +293,8 @@ function decorate(
             hide(from, to);
           }
           break;
+        case 'Image':
+          return decorateImage(node);
         case 'InlineCode':
           mark('cm-code', from, to);
           break;
@@ -264,6 +324,8 @@ function decorate(
         default:
           break;
       }
+
+      return true;
     },
     from: viewport.from,
     to: viewport.to,
@@ -397,6 +459,13 @@ const theme = EditorView.baseTheme({
   '.cm-heading-3': {
     '&.cm-line': { paddingTop: '4px' },
     fontSize: '1.1875rem',
+  },
+  '.cm-image': {
+    borderRadius: 'var(--radius-md)',
+    display: 'block',
+    margin: '4px 0',
+    maxHeight: '70vh',
+    maxWidth: '100%',
   },
   '.cm-list': {
     '&.cm-line': { paddingLeft: 'calc(var(--depth) * 28px)' },

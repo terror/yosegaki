@@ -58,6 +58,17 @@ impl Server {
     self.child.wait().unwrap()
   }
 
+  pub(crate) fn upload(
+    &self,
+    room: &str,
+    image: &[u8],
+  ) -> Result<String, ureq::Error> {
+    ureq::post(format!("http://{}/api/images/{room}", self.address))
+      .send(image)?
+      .body_mut()
+      .read_to_string()
+  }
+
   pub(crate) fn view(&self, room: &str) -> Result<String, ureq::Error> {
     ureq::post(format!("http://{}/api/view/{room}", self.address))
       .send_empty()?

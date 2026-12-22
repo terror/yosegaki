@@ -6,8 +6,14 @@ pub(crate) struct RoomId(String);
 impl RoomId {
   const MAX_LENGTH: usize = 64;
 
+  const RANDOM_LENGTH: usize = 22;
+
   pub(crate) fn as_str(&self) -> &str {
     &self.0
+  }
+
+  pub(crate) fn random() -> Self {
+    Self(Alphanumeric.sample_string(&mut rand::rng(), Self::RANDOM_LENGTH))
   }
 }
 

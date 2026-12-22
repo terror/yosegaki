@@ -23,6 +23,23 @@ impl Server {
   fn router(context: Context) -> Router {
     Router::new()
       .route(
+        "/api/images/{room}",
+        post(
+          async |State(Context { clients, rooms }): State<Context>,
+                 ConnectInfo(peer): ConnectInfo<SocketAddr>,
+                 Path(room): Path<String>,
+                 headers: HeaderMap,
+                 body: Body| {
+            match clients.connect(&headers, peer.ip()) {
+              Some(throttle) => {
+                Images::post(&rooms, &throttle, &room, body).await
+              }
+              None => StatusCode::TOO_MANY_REQUESTS.into_response(),
+            }
+          },
+        ),
+      )
+      .route(
         "/api/people",
         get(async |State(context): State<Context>, Query(query)| {
           Self::people(&context.rooms, query)
@@ -55,6 +72,14 @@ impl Server {
         }),
       )
       .route("/health", get(async || "ok"))
+      .route(
+        "/images/{id}",
+        get(
+          async |State(context): State<Context>, Path(id): Path<String>| {
+            Images::get(&context.rooms, &id).await
+          },
+        ),
+      )
       .fallback_service(get(async |uri: Uri| Assets::respond(&uri)))
       .layer(CompressionLayer::new())
       .layer(TraceLayer::new_for_http())

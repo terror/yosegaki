@@ -11,6 +11,10 @@ pub(crate) enum Request {
     room: RoomId,
     snapshot: Vec<u8>,
   },
+  Image {
+    image: Vec<u8>,
+    reply: oneshot::Sender<ImageId>,
+  },
   Load {
     reply: oneshot::Sender<Vec<(u64, Vec<u8>)>>,
     room: RoomId,

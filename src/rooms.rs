@@ -47,6 +47,10 @@ impl Rooms {
     Ok(Some(cell))
   }
 
+  pub(crate) fn is_loaded(&self, id: &RoomId) -> bool {
+    self.loaded(id).is_some()
+  }
+
   fn loaded(&self, id: &RoomId) -> Option<Arc<OnceCell<Room>>> {
     self
       .cells
@@ -68,8 +72,12 @@ impl Rooms {
     Some(self.loaded(id)?.get()?.people())
   }
 
+  pub(crate) fn storage(&self) -> &Storage {
+    &self.storage
+  }
+
   pub(crate) async fn view(&self, id: RoomId) -> Result<Option<Address>> {
-    if self.loaded(&id).is_none() {
+    if !self.is_loaded(&id) {
       return Ok(None);
     }
 
