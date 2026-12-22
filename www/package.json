@@ -30,6 +30,7 @@
     "idb": "^8.0.4",
     "loro-adaptors": "0.6.1",
     "loro-crdt": "1.21.2",
+    "loro-protocol": "0.3.0",
     "loro-websocket": "0.6.2",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",

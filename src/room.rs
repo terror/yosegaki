@@ -7,13 +7,19 @@ pub(crate) struct Room {
 }
 
 struct State {
+  compacted: usize,
   document: LoroDoc,
   members: BTreeMap<u64, Outbox>,
+  pending: usize,
   presence: Presence,
 }
 
 impl Room {
+  const COMPACTION_SIZE: usize = 1024 * 1024;
+
   const COMPACTION_THRESHOLD: usize = 128;
+
+  const MAX_SIZE: usize = 16 * 1024 * 1024;
 
   fn ack(
     &self,
@@ -143,11 +149,19 @@ impl Room {
 
     let document = LoroDoc::new();
 
-    if let Some((sequence, _update)) = updates.last() {
-      let sequence = *sequence;
+    let compacted = updates
+      .first()
+      .map_or(0, |(_sequence, update)| update.len());
 
-      let count = updates.len();
+    let pending = updates
+      .iter()
+      .skip(1)
+      .map(|(_sequence, update)| update.len())
+      .sum();
 
+    let count = updates.len();
+
+    if count > 0 {
       let updates = updates
         .into_iter()
         .map(|(_sequence, update)| update)
@@ -156,25 +170,32 @@ impl Room {
       document
         .import_batch(&updates)
         .context(error::LoadRoom { room: id.clone() })?;
-
-      if count >= Self::COMPACTION_THRESHOLD {
-        let snapshot = document
-          .export(ExportMode::Snapshot)
-          .context(error::ExportRoom { room: id.clone() })?;
-
-        storage.reserve().await?.send(Request::Compact {
-          room: id.clone(),
-          sequence,
-          snapshot,
-        });
-      }
     }
+
+    let (compacted, pending) = if count >= Self::COMPACTION_THRESHOLD {
+      let snapshot = document
+        .export(ExportMode::Snapshot)
+        .context(error::ExportRoom { room: id.clone() })?;
+
+      let size = snapshot.len();
+
+      storage.reserve().await?.send(Request::Compact {
+        room: id.clone(),
+        snapshot,
+      });
+
+      (size, 0)
+    } else {
+      (compacted, pending)
+    };
 
     Ok(Self {
       id,
       state: Mutex::new(State {
+        compacted,
         document,
         members: BTreeMap::new(),
+        pending,
         presence: Presence::new(),
       }),
       storage,
@@ -183,6 +204,16 @@ impl Room {
 
   pub(crate) fn people(&self) -> BTreeSet<Person> {
     self.state.lock().unwrap().presence.people()
+  }
+
+  fn refusal(&self, state: &State) -> Option<UpdateStatusCode> {
+    if state.compacted > Self::MAX_SIZE {
+      Some(UpdateStatusCode::PayloadTooLarge)
+    } else if self.storage.is_full() {
+      Some(UpdateStatusCode::AppError)
+    } else {
+      None
+    }
   }
 
   pub(crate) async fn update(
@@ -196,7 +227,12 @@ impl Room {
       Channel::Document => {
         let permit = self.storage.reserve().await?;
 
-        let state = self.state.lock().unwrap();
+        let mut state = self.state.lock().unwrap();
+
+        if let Some(status) = self.refusal(&state) {
+          outbox.send(&self.ack(channel, batch_id, status));
+          return Ok(());
+        }
 
         let before = state.document.oplog_vv();
 
@@ -204,22 +240,11 @@ impl Room {
           .iter()
           .all(|update| state.document.import(update).is_ok());
 
-        let update = if state.document.oplog_vv() == before {
+        let write = if state.document.oplog_vv() == before {
           None
         } else {
-          Some(
-            state
-              .document
-              .export(ExportMode::updates(&before))
-              .context(error::ExportRoom {
-                room: self.id.clone(),
-              })?,
-          )
+          Some(self.write(&mut state, &before, outbox.id())?)
         };
-
-        if let Some(update) = &update {
-          self.broadcast(channel, &state.members, outbox.id(), update);
-        }
 
         let status = if valid {
           UpdateStatusCode::Ok
@@ -231,7 +256,7 @@ impl Room {
           ack: self.ack(channel, batch_id, status),
           outbox: outbox.clone(),
           room: self.id.clone(),
-          update,
+          write,
         });
       }
       Channel::Presence => {
@@ -259,5 +284,126 @@ impl Room {
     }
 
     Ok(())
+  }
+
+  fn write(
+    &self,
+    state: &mut State,
+    before: &VersionVector,
+    sender: u64,
+  ) -> Result<Write> {
+    let export = |mode| {
+      state.document.export(mode).context(error::ExportRoom {
+        room: self.id.clone(),
+      })
+    };
+
+    let update = export(ExportMode::updates(before))?;
+
+    self.broadcast(Channel::Document, &state.members, sender, &update);
+
+    let pending = state.pending + update.len();
+
+    if pending <= state.compacted.max(Self::COMPACTION_SIZE) {
+      state.pending = pending;
+
+      return Ok(Write::Append(update));
+    }
+
+    let snapshot = export(ExportMode::Snapshot)?;
+
+    state.compacted = snapshot.len();
+    state.pending = 0;
+
+    Ok(Write::Compact(snapshot))
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {super::*, tempfile::TempDir};
+
+  #[tokio::test]
+  async fn updates() {
+    async fn case(
+      storage_limit: u64,
+      prepare: impl FnOnce(&mut State),
+      expected: (UpdateStatusCode, usize, &str),
+    ) {
+      let directory = TempDir::new().unwrap();
+
+      let path = directory.path().join("foo.redb");
+
+      let (storage, _task) =
+        Storage::open(Utf8Path::from_path(&path).unwrap(), storage_limit)
+          .unwrap();
+
+      let id = "foo".parse::<RoomId>().unwrap();
+
+      let room = Room::load(id.clone(), storage.clone()).await.unwrap();
+
+      let (outbox, mut receiver) = Outbox::new();
+
+      let client = LoroDoc::new();
+
+      let mut update = async |s, before: &VersionVector| {
+        client.get_text("text").push_str(s).unwrap();
+
+        client.commit();
+
+        let updates = [client.export(ExportMode::updates(before)).unwrap()];
+
+        room
+          .update(BatchId([0; 8]), Channel::Document, &outbox, &updates)
+          .await
+          .unwrap();
+
+        let Some(Message::Binary(bytes)) = receiver.recv().await else {
+          panic!("expected binary message");
+        };
+
+        let ProtocolMessage::Ack { status, .. } =
+          Frame::decode(&bytes).unwrap()
+        else {
+          panic!("expected ack");
+        };
+
+        (status, client.oplog_vv())
+      };
+
+      let (status, version) = update("foo", &VersionVector::new()).await;
+
+      assert_eq!(status, UpdateStatusCode::Ok);
+
+      prepare(&mut room.state.lock().unwrap());
+
+      let (status, _version) = update("bar", &version).await;
+
+      let rows = storage.load(id.clone()).await.unwrap().len();
+
+      let room = Room::load(id, storage).await.unwrap();
+
+      let text = room.state.lock().unwrap().document.get_text("text");
+
+      assert_eq!((status, rows, text.to_string().as_str()), expected);
+    }
+
+    case(1024, |_state| {}, (UpdateStatusCode::Ok, 2, "foobar")).await;
+
+    case(
+      1024,
+      |state| state.pending = Room::COMPACTION_SIZE,
+      (UpdateStatusCode::Ok, 1, "foobar"),
+    )
+    .await;
+
+    case(
+      1024,
+      |state| state.compacted = Room::MAX_SIZE + 1,
+      (UpdateStatusCode::PayloadTooLarge, 1, "foo"),
+    )
+    .await;
+
+    case(1, |_state| {}, (UpdateStatusCode::AppError, 1, "foo")).await;
   }
 }

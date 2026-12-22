@@ -1,19 +1,20 @@
 use {
   self::{
-    arguments::Arguments, assets::Assets, channel::Channel,
-    completion::Completion, connection::Connection, error::Error,
-    fragments::Fragments, frame::Frame, membership::Membership, outbox::Outbox,
-    person::Person, presence::Presence, request::Request, room::Room,
-    room_id::RoomId, room_id_error::RoomIdError, rooms::Rooms, server::Server,
-    storage::Storage, subcommand::Subcommand,
+    arguments::Arguments, assets::Assets, channel::Channel, clients::Clients,
+    completion::Completion, connection::Connection, context::Context,
+    error::Error, fragments::Fragments, frame::Frame, membership::Membership,
+    outbox::Outbox, person::Person, presence::Presence, request::Request,
+    room::Room, room_id::RoomId, room_id_error::RoomIdError, rooms::Rooms,
+    server::Server, storage::Storage, subcommand::Subcommand,
+    throttle::Throttle, write::Write,
   },
   axum::{
     Json, Router,
     extract::{
-      Query, State,
+      ConnectInfo, Query, State,
       ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade, close_code},
     },
-    http::{StatusCode, Uri, header},
+    http::{HeaderMap, HeaderName, StatusCode, Uri, header},
     response::{IntoResponse, Response},
     routing::get,
   },
@@ -28,7 +29,7 @@ use {
     BatchId, BytesReader, CrdtType, JoinErrorCode, MAX_MESSAGE_SIZE,
     MessageType, Permission, ProtocolMessage, UpdateStatusCode,
   },
-  redb::{Database, ReadableTable, TableDefinition},
+  redb::{Database, ReadableTable, Table, TableDefinition},
   rust_embed::{EmbeddedFile, RustEmbed},
   serde::Serialize,
   snafu::{ErrorCompat, OptionExt, ResultExt, Snafu, ensure},
@@ -37,7 +38,7 @@ use {
     collections::{BTreeMap, BTreeSet},
     fmt::{self, Display, Formatter},
     future, io, iter,
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, Ipv6Addr, SocketAddr},
     process::ExitCode,
     str::FromStr,
     sync::{
@@ -63,13 +64,18 @@ use {
 };
 
 #[cfg(test)]
-use {loro_protocol::BytesWriter, std::collections::HashMap};
+use {
+  axum::http::HeaderValue, loro_protocol::BytesWriter,
+  std::collections::HashMap,
+};
 
 mod arguments;
 mod assets;
 mod channel;
+mod clients;
 mod completion;
 mod connection;
+mod context;
 mod error;
 mod fragments;
 mod frame;
@@ -85,6 +91,8 @@ mod rooms;
 mod server;
 mod storage;
 mod subcommand;
+mod throttle;
+mod write;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
 

@@ -15,6 +15,7 @@ import {
   UndoManager,
   type Value,
 } from 'loro-crdt';
+import { UpdateStatusCode } from 'loro-protocol';
 import {
   ClientStatus,
   RoomJoinStatus,
@@ -42,6 +43,7 @@ export type RemoteCursor = Person & {
 export type Snapshot = {
   editedAt: number;
   following: string | undefined;
+  full: boolean;
   participants: Participant[];
   ready: boolean;
   saved: boolean;
@@ -63,7 +65,14 @@ export class Session extends Store<Snapshot> {
   });
 
   private readonly adaptors = [
-    new LoroAdaptor(this.doc),
+    new LoroAdaptor(this.doc, {
+      onUpdateError: (_updates, code) => {
+        this.update({
+          full: code === UpdateStatusCode.PayloadTooLarge,
+          status: RoomJoinStatus.Error,
+        });
+      },
+    }),
     new LoroEphemeralAdaptor(this.presence),
   ] as const;
 
@@ -106,6 +115,7 @@ export class Session extends Store<Snapshot> {
     super({
       editedAt: 0,
       following: undefined,
+      full: false,
       participants: [],
       ready: false,
       saved: false,

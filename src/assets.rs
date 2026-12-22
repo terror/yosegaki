@@ -21,9 +21,16 @@ impl Assets {
       return StatusCode::NOT_FOUND.into_response();
     }
 
-    match Self::get(Self::INDEX) {
-      Some(file) => Self::response(Self::INDEX, file),
-      None => StatusCode::NOT_FOUND.into_response(),
+    let Some(file) = Self::get(Self::INDEX) else {
+      return StatusCode::NOT_FOUND.into_response();
+    };
+
+    let response = Self::response(Self::INDEX, file);
+
+    if path.is_empty() {
+      response
+    } else {
+      ([("x-robots-tag", "noindex")], response).into_response()
     }
   }
 
@@ -38,9 +45,37 @@ impl Assets {
       [
         (header::CACHE_CONTROL, cache_control),
         (header::CONTENT_TYPE, file.metadata.mimetype()),
+        (header::REFERRER_POLICY, "no-referrer"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
       ],
       file.data,
     )
       .into_response()
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn documents_are_private() {
+    #[track_caller]
+    fn case(path: &'static str, robots: Option<&str>) {
+      let response = Assets::respond(&Uri::from_static(path));
+
+      let header = |name| {
+        response
+          .headers()
+          .get(name)
+          .map(|value: &HeaderValue| value.to_str().unwrap())
+      };
+
+      assert_eq!(header("referrer-policy"), Some("no-referrer"));
+      assert_eq!(header("x-robots-tag"), robots);
+    }
+
+    case("/", None);
+    case("/d/foo", Some("noindex"));
   }
 }

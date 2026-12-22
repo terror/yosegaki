@@ -32,6 +32,11 @@ pub(crate) enum Error {
     path: Utf8PathBuf,
     source: redb::DatabaseError,
   },
+  #[snafu(display("failed to read database"))]
+  ReadDatabase {
+    backtrace: Option<Backtrace>,
+    source: redb::Error,
+  },
   #[snafu(display("failed to start async runtime"))]
   Runtime {
     backtrace: Option<Backtrace>,

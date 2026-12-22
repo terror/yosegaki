@@ -20,12 +20,12 @@ impl Server {
     )
   }
 
-  fn router(rooms: Rooms) -> Router {
+  fn router(context: Context) -> Router {
     Router::new()
       .route(
         "/api/people",
-        get(async |State(rooms): State<Rooms>, Query(query)| {
-          Self::people(&rooms, query)
+        get(async |State(context): State<Context>, Query(query)| {
+          Self::people(&context.rooms, query)
             .map(Json)
             .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))
         }),
@@ -33,10 +33,18 @@ impl Server {
       .route(
         "/api/sync",
         get(
-          async |State(rooms): State<Rooms>, upgrade: WebSocketUpgrade| {
-            upgrade
-              .max_message_size(MAX_MESSAGE_SIZE)
-              .on_upgrade(|socket| Connection::new(rooms, socket).run())
+          async |State(Context { clients, rooms }): State<Context>,
+                 ConnectInfo(peer): ConnectInfo<SocketAddr>,
+                 headers: HeaderMap,
+                 upgrade: WebSocketUpgrade| {
+            match clients.connect(&headers, peer.ip()) {
+              Some(throttle) => {
+                upgrade.max_message_size(MAX_MESSAGE_SIZE).on_upgrade(
+                  |socket| Connection::new(rooms, socket, throttle).run(),
+                )
+              }
+              None => StatusCode::TOO_MANY_REQUESTS.into_response(),
+            }
           },
         ),
       )
@@ -44,23 +52,36 @@ impl Server {
       .fallback_service(get(async |uri: Uri| Assets::respond(&uri)))
       .layer(CompressionLayer::new())
       .layer(TraceLayer::new_for_http())
-      .with_state(rooms)
+      .with_state(context)
   }
 
-  pub(crate) async fn run(address: SocketAddr, database: &Utf8Path) -> Result {
+  pub(crate) async fn run(
+    address: SocketAddr,
+    clients: Clients,
+    database: &Utf8Path,
+    storage_limit: u64,
+  ) -> Result {
     let listener = TcpListener::bind(address)
       .await
       .context(error::BindListener { address })?;
 
-    let (storage, task) = Storage::open(database)?;
+    let (storage, task) = Storage::open(database, storage_limit)?;
 
     println!(
       "listening on http://{}",
       listener.local_addr().context(error::ListenerAddress)?,
     );
 
-    let server = axum::serve(listener, Self::router(Rooms::new(storage)))
-      .with_graceful_shutdown(Self::shutdown());
+    let router = Self::router(Context {
+      clients,
+      rooms: Rooms::new(storage),
+    });
+
+    let server = axum::serve(
+      listener,
+      router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(Self::shutdown());
 
     select! {
       result = server => result.context(error::Serve),
@@ -120,12 +141,15 @@ mod tests {
       let database = directory.path().join("foo.redb");
 
       let (storage, _task) =
-        Storage::open(Utf8Path::from_path(&database).unwrap()).unwrap();
+        Storage::open(Utf8Path::from_path(&database).unwrap(), 0).unwrap();
 
-      let response = Server::router(Rooms::new(storage))
-        .oneshot(Request::get(path).body(Body::empty()).unwrap())
-        .await
-        .unwrap();
+      let response = Server::router(Context {
+        clients: Clients::new(None, 0),
+        rooms: Rooms::new(storage),
+      })
+      .oneshot(Request::get(path).body(Body::empty()).unwrap())
+      .await
+      .unwrap();
 
       let status = response.status();
 

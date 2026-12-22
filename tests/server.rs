@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) struct Server {
   address: String,
+  arguments: &'static [&'static str],
   child: Child,
   directory: TempDir,
 }
@@ -12,27 +13,23 @@ impl Server {
   }
 
   pub(crate) fn new() -> Self {
-    let directory = TempDir::new().unwrap();
-
-    let (address, child) = Self::spawn(&directory);
-
-    Self {
-      address,
-      child,
-      directory,
-    }
+    Self::with_arguments(&[])
   }
 
   pub(crate) fn restart(&mut self) {
     self.child.kill().unwrap();
     self.child.wait().unwrap();
 
-    (self.address, self.child) = Self::spawn(&self.directory);
+    (self.address, self.child) = Self::spawn(self.arguments, &self.directory);
   }
 
-  fn spawn(directory: &TempDir) -> (String, Child) {
+  fn spawn(
+    arguments: &'static [&'static str],
+    directory: &TempDir,
+  ) -> (String, Child) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_yosegaki"))
       .args(["serve", "--port", "0"])
+      .args(arguments)
       .current_dir(directory.path())
       .stdout(Stdio::piped())
       .spawn()
@@ -59,6 +56,19 @@ impl Server {
     assert!(status.success());
 
     self.child.wait().unwrap()
+  }
+
+  pub(crate) fn with_arguments(arguments: &'static [&'static str]) -> Self {
+    let directory = TempDir::new().unwrap();
+
+    let (address, child) = Self::spawn(arguments, &directory);
+
+    Self {
+      address,
+      arguments,
+      child,
+      directory,
+    }
   }
 }
 

@@ -37,10 +37,11 @@ const COPY_LABELS: Record<CopyState, string> = {
 };
 
 function describeStatus({
+  full,
   ready,
   saved,
   status,
-}: Pick<Snapshot, 'ready' | 'saved' | 'status'>): string {
+}: Pick<Snapshot, 'full' | 'ready' | 'saved' | 'status'>): string {
   switch (status) {
     case 'connecting':
       return 'Connecting…';
@@ -55,6 +56,12 @@ function describeStatus({
         ? 'Offline. Changes are saved on this device.'
         : 'Offline. Keep this tab open.';
     default:
+      if (full) {
+        return saved
+          ? 'This document is full. New changes stay on this device.'
+          : 'This document is full. Copy your changes elsewhere.';
+      }
+
       return saved
         ? 'Can’t sync. Changes are saved on this device.'
         : 'Can’t sync. Copy your changes, then reload.';

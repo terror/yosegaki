@@ -24,6 +24,22 @@ fn address_in_use() {
 }
 
 #[test]
+fn connections_are_limited() {
+  let server = Server::with_arguments(&["--connection-limit", "1"]);
+
+  let connect =
+    || tungstenite::connect(format!("ws://{}/api/sync", server.address()));
+
+  let _connection = connect().unwrap();
+
+  let tungstenite::Error::Http(response) = connect().unwrap_err() else {
+    panic!("expected HTTP error");
+  };
+
+  assert_eq!(response.status(), 429);
+}
+
+#[test]
 fn health() {
   let server = Server::new();
 

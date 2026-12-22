@@ -113,3 +113,18 @@ test('closing saves the first line and later edits', async () => {
 
   bar.destroy();
 });
+
+test('refused changes are reported', async () => {
+  const session = await open(newDocumentId(), '');
+
+  const refuse = (code: number) => {
+    session['adaptors'][0].onUpdateError([], code);
+
+    const { full, status } = session.getSnapshot();
+
+    return { full, status };
+  };
+
+  expect(refuse(5)).toEqual({ full: true, status: 'error' });
+  expect(refuse(127)).toEqual({ full: false, status: 'error' });
+});

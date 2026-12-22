@@ -5,11 +5,10 @@ pub(crate) enum Request {
     ack: ProtocolMessage,
     outbox: Outbox,
     room: RoomId,
-    update: Option<Vec<u8>>,
+    write: Option<Write>,
   },
   Compact {
     room: RoomId,
-    sequence: u64,
     snapshot: Vec<u8>,
   },
   Load {

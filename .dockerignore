@@ -1,3 +1,4 @@
+*.redb
 .env
 .env.local
 .git

@@ -5,12 +5,20 @@ pub(crate) struct Connection {
   memberships: BTreeMap<(Channel, RoomId), Membership>,
   outbox: Outbox,
   receiver: mpsc::Receiver<Message>,
+  resume: Instant,
   rooms: Rooms,
   socket: WebSocket,
+  throttle: Arc<Mutex<Throttle>>,
 }
 
 impl Connection {
   const IDLE_TIMEOUT: Duration = Duration::from_secs(90);
+
+  const JOIN_COST: usize = 256 * 1024;
+
+  const MAX_MEMBERSHIPS: usize = 4;
+
+  const MESSAGE_COST: usize = 1024;
 
   const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -27,6 +35,14 @@ impl Connection {
       room_id,
       status,
     });
+  }
+
+  fn charge(&mut self, cost: usize) {
+    self.resume = self
+      .throttle
+      .lock()
+      .unwrap()
+      .charge(u32::try_from(cost).unwrap_or(u32::MAX), Instant::now());
   }
 
   async fn close(&mut self, code: u16, reason: &'static str) {
@@ -140,7 +156,17 @@ impl Connection {
       Err(error) => return self.reject(crdt, error.to_string(), room_id),
     };
 
-    let cell = match self.rooms.get(&id).await {
+    let key = (channel, id);
+
+    if self.memberships.len() >= Self::MAX_MEMBERSHIPS
+      && !self.memberships.contains_key(&key)
+    {
+      return self.reject(crdt, "too many open documents".into(), room_id);
+    }
+
+    self.charge(Self::JOIN_COST);
+
+    let cell = match self.rooms.get(&key.1).await {
       Ok(cell) => cell,
       Err(error) => {
         tracing::error!(
@@ -150,8 +176,6 @@ impl Connection {
         return self.reject(crdt, "failed to load document".into(), room_id);
       }
     };
-
-    let key = (channel, id);
 
     self.memberships.remove(&key);
 
@@ -164,7 +188,11 @@ impl Connection {
     Some((Channel::from_crdt(crdt)?, room_id.parse().ok()?))
   }
 
-  pub(crate) fn new(rooms: Rooms, socket: WebSocket) -> Self {
+  pub(crate) fn new(
+    rooms: Rooms,
+    socket: WebSocket,
+    throttle: Arc<Mutex<Throttle>>,
+  ) -> Self {
     let (outbox, receiver) = Outbox::new();
 
     Self {
@@ -172,8 +200,10 @@ impl Connection {
       memberships: BTreeMap::new(),
       outbox,
       receiver,
+      resume: Instant::now(),
       rooms,
       socket,
+      throttle,
     }
   }
 
@@ -192,6 +222,10 @@ impl Connection {
     let mut deadline = Instant::now() + Self::IDLE_TIMEOUT;
 
     loop {
+      let resume = self.resume;
+
+      let socket = &mut self.socket;
+
       let message = select! {
         () = self.outbox.closed() => {
           return self.close(close_code::AGAIN, "client is too slow").await;
@@ -204,10 +238,23 @@ impl Connection {
 
           return;
         }
-        message = self.socket.recv() => message,
+        message = async {
+          sleep_until(resume).await;
+          socket.recv().await
+        } => message,
       };
 
-      deadline = Instant::now() + Self::IDLE_TIMEOUT;
+      if let Some(Ok(message)) = &message {
+        let size = match message {
+          Message::Binary(bytes) => bytes.len(),
+          Message::Text(text) => text.len(),
+          Message::Close(_) | Message::Ping(_) | Message::Pong(_) => 0,
+        };
+
+        self.charge(size.max(Self::MESSAGE_COST));
+      }
+
+      deadline = self.resume.max(Instant::now()) + Self::IDLE_TIMEOUT;
 
       match message {
         Some(Ok(Message::Binary(bytes))) => match Frame::decode(&bytes) {

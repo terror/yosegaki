@@ -9,6 +9,10 @@ pub(crate) struct Presence {
 }
 
 impl Presence {
+  const MAX_KEYS: usize = 256;
+
+  const MAX_UPDATE_SIZE: usize = 64 * 1024;
+
   const TIMEOUT_MILLISECONDS: i64 = 5 * 60 * 1000;
 
   pub(crate) fn apply(
@@ -16,6 +20,12 @@ impl Presence {
     id: u64,
     update: &[u8],
   ) -> Result<(), UpdateStatusCode> {
+    let keys = self.owners.values().filter(|owner| **owner == id).count();
+
+    if update.len() > Self::MAX_UPDATE_SIZE || keys > Self::MAX_KEYS {
+      return Err(UpdateStatusCode::PayloadTooLarge);
+    }
+
     self
       .store
       .apply(update)
@@ -111,6 +121,31 @@ impl Presence {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn apply_limits_size() {
+    let client = EphemeralStore::new(Presence::TIMEOUT_MILLISECONDS);
+
+    let mut presence = Presence::new();
+
+    client.set("foo", "a".repeat(Presence::MAX_UPDATE_SIZE));
+
+    assert_eq!(
+      presence.apply(0, &client.encode("foo")),
+      Err(UpdateStatusCode::PayloadTooLarge),
+    );
+
+    for i in 0..=Presence::MAX_KEYS {
+      client.set(&i.to_string(), 0);
+      assert_eq!(presence.apply(0, &client.encode(&i.to_string())), Ok(()));
+    }
+
+    assert_eq!(
+      presence.apply(0, &client.encode("0")),
+      Err(UpdateStatusCode::PayloadTooLarge),
+    );
+    assert_eq!(presence.apply(1, &client.encode("0")), Ok(()));
+  }
 
   #[test]
   fn remove_deletes_owned_keys() {
