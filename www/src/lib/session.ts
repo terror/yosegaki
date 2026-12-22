@@ -1,5 +1,5 @@
 import { Client } from '@/lib/client';
-import { newDocumentId } from '@/lib/document-id';
+import { isViewOnly, newDocumentId } from '@/lib/document-id';
 import { DocumentStore } from '@/lib/document-store';
 import { CHANGE_MERGE_SECONDS, commitMetadata, METADATA } from '@/lib/metadata';
 import { type Person, parsePerson } from '@/lib/person';
@@ -67,10 +67,12 @@ export class Session extends Store<Snapshot> {
   private readonly adaptors = [
     new LoroAdaptor(this.doc, {
       onUpdateError: (_updates, code) => {
-        this.update({
-          full: code === UpdateStatusCode.PayloadTooLarge,
-          status: RoomJoinStatus.Error,
-        });
+        if (!this.viewing) {
+          this.update({
+            full: code === UpdateStatusCode.PayloadTooLarge,
+            status: RoomJoinStatus.Error,
+          });
+        }
       },
     }),
     new LoroEphemeralAdaptor(this.presence),
@@ -106,6 +108,8 @@ export class Session extends Store<Snapshot> {
 
   private readonly versions = this.doc.getMap('versions');
 
+  readonly viewing: boolean;
+
   constructor(
     readonly documentId: string,
     private person: Person,
@@ -124,6 +128,8 @@ export class Session extends Store<Snapshot> {
       title: '',
       versions: [],
     });
+
+    this.viewing = isViewOnly(documentId);
 
     this.doc.setChangeMergeInterval(CHANGE_MERGE_SECONDS);
     this.doc.setRecordTimestamp(true);
@@ -415,10 +421,12 @@ export class Session extends Store<Snapshot> {
   }
 
   private publish(): void {
-    this.presence.set(this.doc.peerIdStr, {
-      ...this.person,
-      ...this.selection,
-    });
+    if (!this.viewing) {
+      this.presence.set(this.doc.peerIdStr, {
+        ...this.person,
+        ...this.selection,
+      });
+    }
   }
 
   restore(frontiers: OpId[]): void {

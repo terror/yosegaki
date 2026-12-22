@@ -3,6 +3,12 @@ use super::*;
 const ROOM_ID_AND_SEQUENCE_TO_UPDATE: TableDefinition<(&str, u64), &[u8]> =
   TableDefinition::new("ROOM_ID_AND_SEQUENCE_TO_UPDATE");
 
+const ROOM_ID_TO_VIEW_ID: TableDefinition<&str, &str> =
+  TableDefinition::new("ROOM_ID_TO_VIEW_ID");
+
+const VIEW_ID_TO_ROOM_ID: TableDefinition<&str, &str> =
+  TableDefinition::new("VIEW_ID_TO_ROOM_ID");
+
 #[derive(Clone)]
 pub(crate) struct Storage {
   limit: u64,
@@ -29,6 +35,8 @@ impl Storage {
 
     {
       let mut table = transaction.open_table(ROOM_ID_AND_SEQUENCE_TO_UPDATE)?;
+      let mut rooms = transaction.open_table(VIEW_ID_TO_ROOM_ID)?;
+      let mut views = transaction.open_table(ROOM_ID_TO_VIEW_ID)?;
 
       for request in requests {
         match request {
@@ -74,6 +82,31 @@ impl Storage {
 
             completions.push(Completion::Load { reply, updates });
           }
+          Request::Resolve { reply, view } => {
+            let room = rooms
+              .get(view.as_str())?
+              .map(|room| room.value().parse::<RoomId>().unwrap());
+
+            completions.push(Completion::Resolve { reply, room });
+          }
+          Request::View { reply, room } => {
+            let existing = views
+              .get(room.as_str())?
+              .map(|view| view.value().parse::<ViewId>().unwrap());
+
+            let view = if let Some(view) = existing {
+              view
+            } else {
+              let view = ViewId::random();
+
+              rooms.insert(view.as_str(), room.as_str())?;
+              views.insert(room.as_str(), view.as_str())?;
+
+              view
+            };
+
+            completions.push(Completion::View { reply, view });
+          }
         }
       }
     }
@@ -88,6 +121,12 @@ impl Storage {
         Completion::Ack { ack, outbox } => outbox.send(&ack),
         Completion::Load { reply, updates } => {
           reply.send(updates).ok();
+        }
+        Completion::Resolve { reply, room } => {
+          reply.send(room).ok();
+        }
+        Completion::View { reply, view } => {
+          reply.send(view).ok();
         }
       }
     }
@@ -173,6 +212,14 @@ impl Storage {
       .context(error::StorageClosed)
   }
 
+  pub(crate) async fn resolve(&self, view: ViewId) -> Result<Option<RoomId>> {
+    let (reply, response) = oneshot::channel();
+
+    self.reserve().await?.send(Request::Resolve { reply, view });
+
+    response.await.ok().context(error::StorageClosed)
+  }
+
   fn run(
     database: &Database,
     mut receiver: mpsc::Receiver<Request>,
@@ -188,5 +235,13 @@ impl Storage {
     }
 
     Ok(())
+  }
+
+  pub(crate) async fn view(&self, room: RoomId) -> Result<ViewId> {
+    let (reply, response) = oneshot::channel();
+
+    self.reserve().await?.send(Request::View { reply, room });
+
+    response.await.ok().context(error::StorageClosed)
   }
 }

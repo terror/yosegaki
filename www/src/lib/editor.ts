@@ -135,14 +135,21 @@ export function createEditor(parent: HTMLElement, session: Session) {
         }
       }),
       cursors,
-      keymap.of([{ key: 'Mod-Alt-m', preventDefault: true, run: compose }]),
       marks,
-      selectionMenu([
-        { label: 'Comment', run: compose },
-        { label: 'Suggest an edit', run: suggest },
-      ]),
+      session.viewing
+        ? []
+        : [
+            keymap.of([
+              { key: 'Mod-Alt-m', preventDefault: true, run: compose },
+            ]),
+            selectionMenu([
+              { label: 'Comment', run: compose },
+              { label: 'Suggest an edit', run: suggest },
+            ]),
+          ],
     ],
     onRestore: unfollow,
+    readOnly: session.viewing,
   });
 
   let { active } = review.getSnapshot();

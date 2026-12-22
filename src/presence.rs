@@ -3,7 +3,7 @@ use super::*;
 pub(crate) struct Presence {
   _subscription: Subscription,
   changed: Arc<Mutex<Vec<String>>>,
-  members: BTreeMap<u64, Outbox>,
+  members: Members,
   owners: BTreeMap<String, u64>,
   store: EphemeralStore,
 }
@@ -42,15 +42,15 @@ impl Presence {
     self.store.encode_all()
   }
 
-  pub(crate) fn insert(&mut self, outbox: Outbox) {
+  pub(crate) fn insert(&mut self, address: Address, outbox: Outbox) {
     self.store.remove_outdated();
 
     self.owners.retain(|key, _id| self.store.get(key).is_some());
 
-    self.members.insert(outbox.id(), outbox);
+    self.members.insert((outbox.id(), address), outbox);
   }
 
-  pub(crate) fn members(&self) -> &BTreeMap<u64, Outbox> {
+  pub(crate) fn members(&self) -> &Members {
     &self.members
   }
 
@@ -92,8 +92,12 @@ impl Presence {
       .collect()
   }
 
-  pub(crate) fn remove(&mut self, id: u64) -> Vec<Vec<u8>> {
-    self.members.remove(&id);
+  pub(crate) fn remove(&mut self, address: &Address, id: u64) -> Vec<Vec<u8>> {
+    self.members.remove(&(id, address.clone()));
+
+    if address.permission() == Permission::Read {
+      return Vec::new();
+    }
 
     self
       .owners
@@ -168,7 +172,7 @@ mod tests {
 
     presence.apply(1, &client.encode_all()).unwrap();
 
-    for update in presence.remove(1) {
+    for update in presence.remove(&"foo".parse().unwrap(), 1) {
       client.apply(&update).unwrap();
     }
 

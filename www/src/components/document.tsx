@@ -5,6 +5,7 @@ import { NameDialog } from '@/components/name-dialog';
 import { type Action, Palette } from '@/components/palette';
 import { Past } from '@/components/past';
 import { ReviewPanel } from '@/components/review-panel';
+import { Share } from '@/components/share';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -12,7 +13,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { type CopyState, useCopyLink } from '@/hooks/use-copy-link';
+import { useCopyLink } from '@/hooks/use-copy-link';
 import type { Dialog } from '@/hooks/use-dialog';
 import { useRecents } from '@/hooks/use-recents';
 import { download, fileName, toPage } from '@/lib/export';
@@ -21,8 +22,8 @@ import { enablePrinting } from '@/lib/print';
 import { recents } from '@/lib/recents';
 import type { Session, Snapshot } from '@/lib/session';
 import { cn } from '@/lib/utils';
+import { fetchViewLink } from '@/lib/view-link';
 import {
-  CheckIcon,
   DownloadIcon,
   EyeIcon,
   EyeOffIcon,
@@ -42,11 +43,25 @@ import {
   useSyncExternalStore,
 } from 'react';
 
-const COPY_LABELS: Record<CopyState, string> = {
-  copied: 'Copied',
-  failed: 'Copy failed',
-  idle: 'Copy link',
-};
+function describeViewStatus({
+  ready,
+  status,
+}: Pick<Snapshot, 'ready' | 'status'>): string {
+  switch (status) {
+    case 'connecting':
+      return 'Connecting…';
+    case 'joined':
+      return '';
+    case 'reconnecting':
+      return ready
+        ? 'Offline. Showing the last copy.'
+        : 'Offline. This document isn’t on this device yet.';
+    default:
+      return ready
+        ? 'Can’t get new changes.'
+        : 'Can’t open this document. Check the link.';
+  }
+}
 
 function describeStatus({
   full,
@@ -102,7 +117,7 @@ export default function Document({
   const { editedAt, following, participants, ready, title, versions } =
     snapshot;
 
-  const { review } = session;
+  const { review, viewing } = session;
 
   const reviewSnapshot = useSyncExternalStore(
     review.subscribe,
@@ -167,6 +182,12 @@ export default function Document({
     onDialogChange('name');
   };
 
+  const copyLink = () => void copy(location.href);
+
+  const copyViewLink = viewing
+    ? undefined
+    : () => void copy(fetchViewLink(session.documentId));
+
   const showHistory = () => {
     setPast(true);
   };
@@ -221,7 +242,7 @@ export default function Document({
           },
         };
       }),
-    ...(draft || !title
+    ...(draft || viewing || !title
       ? []
       : [
           {
@@ -233,7 +254,7 @@ export default function Document({
             },
           },
         ]),
-    ...(draft || !ready
+    ...(draft || viewing || !ready
       ? []
       : [
           {
@@ -244,6 +265,10 @@ export default function Document({
               review.suggest();
             },
           },
+        ]),
+    ...(draft || !ready
+      ? []
+      : [
           {
             icon: HistoryIcon,
             key: 'history',
@@ -254,9 +279,19 @@ export default function Document({
     {
       icon: LinkIcon,
       key: 'copy-link',
-      label: 'Copy link',
-      run: () => void copy(),
+      label: viewing ? 'Copy link' : 'Copy link to edit',
+      run: copyLink,
     },
+    ...(copyViewLink
+      ? [
+          {
+            icon: EyeIcon,
+            key: 'copy-view-link',
+            label: 'Copy link to view',
+            run: copyViewLink,
+          },
+        ]
+      : []),
     ...(ready ? exports : []),
   ];
 
@@ -270,9 +305,12 @@ export default function Document({
         {menu}
         <h1 className='truncate font-medium'>{name}</h1>
         <output className='truncate text-caption text-muted-foreground'>
-          {describeStatus(snapshot) ||
+          {(viewing
+            ? describeViewStatus(snapshot)
+            : describeStatus(snapshot)) ||
             (draft && 'Suggesting. Others see this when you send it.') ||
-            (followed && `Following ${followed.name}`)}
+            (followed && `Following ${followed.name}`) ||
+            (viewing && 'View only')}
         </output>
         <div className='ml-auto flex shrink-0 items-center gap-1 sm:gap-2'>
           <Avatars
@@ -342,26 +380,12 @@ export default function Document({
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button
-            className='max-sm:hidden'
-            onClick={() => void copy()}
+          <Share
+            onCopy={copyLink}
+            onCopyView={copyViewLink}
+            state={copyState}
             variant={composing || draft ? 'outline' : 'default'}
-          >
-            {COPY_LABELS[copyState]}
-          </Button>
-          <Button
-            aria-label={COPY_LABELS[copyState]}
-            className='size-11 sm:hidden'
-            onClick={() => void copy()}
-            size='icon'
-            variant='ghost'
-          >
-            {copyState === 'copied' ? (
-              <CheckIcon strokeWidth={1.75} />
-            ) : (
-              <LinkIcon strokeWidth={1.75} />
-            )}
-          </Button>
+          />
         </div>
       </header>
       <main className='flex min-h-0 flex-1 flex-col' inert={past}>
@@ -370,6 +394,7 @@ export default function Document({
           {ready && reviewing && (
             <ReviewPanel
               className={cn(open === undefined && 'max-md:hidden')}
+              readOnly={viewing}
               review={review}
               snapshot={reviewSnapshot}
             />
@@ -395,7 +420,7 @@ export default function Document({
         onOpenChange={(open) => {
           onDialogChange(open ? 'palette' : undefined);
         }}
-        onRename={rename}
+        onRename={viewing ? undefined : rename}
         open={dialog === 'palette'}
       />
       {self && (

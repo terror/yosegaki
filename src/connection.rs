@@ -1,8 +1,8 @@
 use super::*;
 
 pub(crate) struct Connection {
-  fragments: BTreeMap<(Channel, RoomId), Fragments>,
-  memberships: BTreeMap<(Channel, RoomId), Membership>,
+  fragments: BTreeMap<(Channel, Address), Fragments>,
+  memberships: BTreeMap<(Channel, Address), Membership>,
   outbox: Outbox,
   receiver: mpsc::Receiver<Message>,
   resume: Instant,
@@ -105,8 +105,8 @@ impl Connection {
         total_size_bytes,
         ..
       } => {
-        let Some(key) = Self::key(crdt, &room_id)
-          .filter(|key| self.memberships.contains_key(key))
+        let Some(key) =
+          Self::key(crdt, &room_id).filter(|key| self.is_writable(key))
         else {
           self.ack(crdt, batch_id, room_id, UpdateStatusCode::PermissionDenied);
           return Ok(());
@@ -146,17 +146,22 @@ impl Connection {
     Ok(())
   }
 
+  fn is_writable(&self, key: &(Channel, Address)) -> bool {
+    key.1.permission() == Permission::Write
+      && self.memberships.contains_key(key)
+  }
+
   async fn join(&mut self, crdt: CrdtType, room_id: String, version: &[u8]) {
     let Some(channel) = Channel::from_crdt(crdt) else {
       return self.reject(crdt, "unsupported document type".into(), room_id);
     };
 
-    let id = match room_id.parse::<RoomId>() {
-      Ok(id) => id,
+    let address = match room_id.parse::<Address>() {
+      Ok(address) => address,
       Err(error) => return self.reject(crdt, error.to_string(), room_id),
     };
 
-    let key = (channel, id);
+    let key = (channel, address);
 
     if self.memberships.len() >= Self::MAX_MEMBERSHIPS
       && !self.memberships.contains_key(&key)
@@ -167,7 +172,10 @@ impl Connection {
     self.charge(Self::JOIN_COST);
 
     let cell = match self.rooms.get(&key.1).await {
-      Ok(cell) => cell,
+      Ok(Some(cell)) => cell,
+      Ok(None) => {
+        return self.reject(crdt, "document not found".into(), room_id);
+      }
       Err(error) => {
         tracing::error!(
           "{error}: {:?}",
@@ -179,12 +187,13 @@ impl Connection {
 
     self.memberships.remove(&key);
 
-    self
-      .memberships
-      .insert(key, Membership::new(cell, channel, &self.outbox, version));
+    let membership =
+      Membership::new(key.1.clone(), cell, channel, &self.outbox, version);
+
+    self.memberships.insert(key, membership);
   }
 
-  fn key(crdt: CrdtType, room_id: &str) -> Option<(Channel, RoomId)> {
+  fn key(crdt: CrdtType, room_id: &str) -> Option<(Channel, Address)> {
     Some((Channel::from_crdt(crdt)?, room_id.parse().ok()?))
   }
 
@@ -295,6 +304,7 @@ impl Connection {
     updates: &[Vec<u8>],
   ) -> Result {
     let membership = Self::key(crdt, &room_id)
+      .filter(|key| self.is_writable(key))
       .and_then(|key| Some((key.0, self.memberships.get(&key)?)));
 
     if let Some((channel, membership)) = membership {

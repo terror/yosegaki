@@ -178,17 +178,19 @@ export function Past({
           >
             Back to now
           </Button>
-          <Button
-            className='pointer-coarse:h-11'
-            disabled={now}
-            onClick={() => {
-              session.restore(frontiers);
-              onClose();
-            }}
-          >
-            <RotateCcwIcon strokeWidth={1.75} />
-            Restore
-          </Button>
+          {!session.viewing && (
+            <Button
+              className='pointer-coarse:h-11'
+              disabled={now}
+              onClick={() => {
+                session.restore(frontiers);
+                onClose();
+              }}
+            >
+              <RotateCcwIcon strokeWidth={1.75} />
+              Restore
+            </Button>
+          )}
         </div>
       </header>
       <div className='flex min-h-0 flex-1'>
@@ -198,7 +200,7 @@ export function Past({
           className='flex w-84 shrink-0 flex-col gap-3 overflow-y-auto pt-14 pr-5 pb-6 max-md:hidden'
         >
           <h3 className='px-2 font-medium'>Versions</h3>
-          {history.length > 0 && (
+          {history.length > 0 && !session.viewing && (
             <NameForm
               key={`${key} ${named?.name ?? ''}`}
               name={named?.name ?? ''}

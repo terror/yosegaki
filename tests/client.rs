@@ -5,28 +5,15 @@ pub(crate) struct Client {
   document: LoroDoc,
   pending: BTreeMap<[u8; 8], UpdateStatusCode>,
   presence: EphemeralStore,
+  room: String,
   socket: Option<WebSocket<MaybeTlsStream<TcpStream>>>,
 }
 
 impl Client {
   const FRAGMENT_SIZE: usize = 240 * 1024;
 
-  const ROOM: &str = "foo";
-
   pub(crate) fn connect(&mut self, server: &Server) {
-    let (socket, _response) =
-      tungstenite::connect(format!("ws://{}/api/sync", server.address()))
-        .unwrap();
-
-    if let MaybeTlsStream::Plain(stream) = socket.get_ref() {
-      stream
-        .set_read_timeout(Some(Duration::from_secs(10)))
-        .unwrap();
-    }
-
-    self.pending.clear();
-
-    self.socket = Some(socket);
+    self.open(server);
 
     self.join(CrdtType::Loro, self.document.oplog_vv().encode());
 
@@ -77,23 +64,33 @@ impl Client {
     self.socket.is_some()
   }
 
-  fn join(&mut self, crdt: CrdtType, version: Vec<u8>) {
+  pub(crate) fn join(&mut self, crdt: CrdtType, version: Vec<u8>) {
     self.send(&ProtocolMessage::JoinRequest {
       auth: Vec::new(),
       crdt,
-      room_id: Self::ROOM.into(),
+      room_id: self.room.clone(),
       version,
     });
   }
 
   pub(crate) fn new() -> Self {
-    Self {
-      batch: 0,
-      document: LoroDoc::new(),
-      pending: BTreeMap::new(),
-      presence: EphemeralStore::new(60_000),
-      socket: None,
+    Self::with_room("foo")
+  }
+
+  pub(crate) fn open(&mut self, server: &Server) {
+    let (socket, _response) =
+      tungstenite::connect(format!("ws://{}/api/sync", server.address()))
+        .unwrap();
+
+    if let MaybeTlsStream::Plain(stream) = socket.get_ref() {
+      stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
     }
+
+    self.pending.clear();
+
+    self.socket = Some(socket);
   }
 
   pub(crate) fn presence(&self) -> Vec<String> {
@@ -107,6 +104,18 @@ impl Client {
       match self.socket.as_mut().unwrap().read().unwrap() {
         Message::Binary(bytes) => {
           let message = loro_protocol::decode(&bytes).unwrap();
+
+          let (ProtocolMessage::Ack { room_id, .. }
+          | ProtocolMessage::DocUpdate { room_id, .. }
+          | ProtocolMessage::DocUpdateFragment { room_id, .. }
+          | ProtocolMessage::DocUpdateFragmentHeader { room_id, .. }
+          | ProtocolMessage::JoinError { room_id, .. }
+          | ProtocolMessage::JoinRequest { room_id, .. }
+          | ProtocolMessage::JoinResponseOk { room_id, .. }
+          | ProtocolMessage::Leave { room_id, .. }
+          | ProtocolMessage::RoomError { room_id, .. }) = &message;
+
+          assert_eq!(room_id, &self.room);
 
           match &message {
             ProtocolMessage::Ack { ref_id, status, .. } => {
@@ -200,7 +209,7 @@ impl Client {
 
     let batch_id = BatchId(self.batch.to_be_bytes());
 
-    let room_id = String::from(Self::ROOM);
+    let room_id = self.room.clone();
 
     self.pending.insert(batch_id.0, expected);
 
@@ -281,5 +290,16 @@ impl Client {
 
   pub(crate) fn text(&self) -> String {
     self.document.get_text("text").to_string()
+  }
+
+  pub(crate) fn with_room(room: &str) -> Self {
+    Self {
+      batch: 0,
+      document: LoroDoc::new(),
+      pending: BTreeMap::new(),
+      presence: EphemeralStore::new(60_000),
+      room: room.into(),
+      socket: None,
+    }
   }
 }

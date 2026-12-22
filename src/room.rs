@@ -9,7 +9,7 @@ pub(crate) struct Room {
 struct State {
   compacted: usize,
   document: LoroDoc,
-  members: BTreeMap<u64, Outbox>,
+  members: Members,
   pending: usize,
   presence: Presence,
 }
@@ -36,23 +36,26 @@ impl Room {
   }
 
   fn broadcast(
-    &self,
     channel: Channel,
-    members: &BTreeMap<u64, Outbox>,
+    members: &Members,
     sender: u64,
     update: &[u8],
   ) {
-    let frames = self.frames(channel, update);
+    let mut frames = BTreeMap::new();
 
-    for (id, outbox) in members {
-      if *id != sender {
+    for ((id, address), outbox) in members {
+      if *id != sender || address.permission() == Permission::Read {
+        let frames = frames
+          .entry(address)
+          .or_insert_with(|| Self::frames(address, channel, update));
+
         outbox.send_frames(frames.clone());
       }
     }
   }
 
   fn frames(
-    &self,
+    address: &Address,
     channel: Channel,
     update: &[u8],
   ) -> Result<Vec<Message>, String> {
@@ -61,14 +64,20 @@ impl Room {
     let batch_id = NEXT_BATCH_ID.fetch_add(1, atomic::Ordering::Relaxed);
 
     Frame::update(
+      address,
       BatchId(batch_id.to_be_bytes()),
       channel,
-      &self.id,
       update.into(),
     )
   }
 
-  pub(crate) fn join(&self, channel: Channel, outbox: &Outbox, version: &[u8]) {
+  pub(crate) fn join(
+    &self,
+    address: &Address,
+    channel: Channel,
+    outbox: &Outbox,
+    version: &[u8],
+  ) {
     let mut state = self.state.lock().unwrap();
 
     match channel {
@@ -88,13 +97,13 @@ impl Room {
             crdt: channel.crdt(),
             message: "invalid version".into(),
             receiver_version: Some(server.encode()),
-            room_id: self.id.to_string(),
+            room_id: address.to_string(),
           });
 
           return;
         };
 
-        outbox.send(&self.joined(channel, server.encode()));
+        outbox.send(&Self::joined(address, channel, server.encode()));
 
         if !client.includes_vv(&server) {
           let update = state
@@ -103,42 +112,52 @@ impl Room {
             .map_err(|error| error.to_string());
 
           outbox.send_frames(
-            update.and_then(|update| self.frames(channel, &update)),
+            update.and_then(|update| Self::frames(address, channel, &update)),
           );
         }
 
-        state.members.insert(outbox.id(), outbox.clone());
+        state
+          .members
+          .insert((outbox.id(), address.clone()), outbox.clone());
       }
       Channel::Presence => {
-        state.presence.insert(outbox.clone());
-        outbox.send(&self.joined(channel, Vec::new()));
-        outbox.send_frames(self.frames(channel, &state.presence.encode()));
+        state.presence.insert(address.clone(), outbox.clone());
+        outbox.send(&Self::joined(address, channel, Vec::new()));
+        outbox.send_frames(Self::frames(
+          address,
+          channel,
+          &state.presence.encode(),
+        ));
       }
     }
   }
 
-  fn joined(&self, channel: Channel, version: Vec<u8>) -> ProtocolMessage {
+  fn joined(
+    address: &Address,
+    channel: Channel,
+    version: Vec<u8>,
+  ) -> ProtocolMessage {
     ProtocolMessage::JoinResponseOk {
       crdt: channel.crdt(),
       extra: None,
-      permission: Permission::Write,
-      room_id: self.id.to_string(),
+      permission: address.permission(),
+      room_id: address.to_string(),
       version,
     }
   }
 
-  pub(crate) fn leave(&self, channel: Channel, id: u64) {
+  pub(crate) fn leave(&self, address: &Address, channel: Channel, id: u64) {
     let Ok(mut state) = self.state.lock() else {
       return;
     };
 
     match channel {
       Channel::Document => {
-        state.members.remove(&id);
+        state.members.remove(&(id, address.clone()));
       }
       Channel::Presence => {
-        for update in state.presence.remove(id) {
-          self.broadcast(channel, state.presence.members(), id, &update);
+        for update in state.presence.remove(address, id) {
+          Self::broadcast(channel, state.presence.members(), id, &update);
         }
       }
     }
@@ -265,7 +284,7 @@ impl Room {
         let result = updates.iter().try_for_each(|update| {
           state.presence.apply(outbox.id(), update)?;
 
-          self.broadcast(
+          Self::broadcast(
             channel,
             state.presence.members(),
             outbox.id(),
@@ -300,7 +319,7 @@ impl Room {
 
     let update = export(ExportMode::updates(before))?;
 
-    self.broadcast(Channel::Document, &state.members, sender, &update);
+    Self::broadcast(Channel::Document, &state.members, sender, &update);
 
     let pending = state.pending + update.len();
 

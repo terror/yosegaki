@@ -1,3 +1,4 @@
+import { isViewOnly } from '@/lib/document-id';
 import { loadPerson, parsePerson, type Person } from '@/lib/person';
 
 export type People = Record<string, Person[]>;
@@ -24,7 +25,9 @@ export async function fetchPeople(
   ids: string[],
   signal: AbortSignal
 ): Promise<People> {
-  const query = new URLSearchParams(ids.map((id) => ['id', id]));
+  const query = new URLSearchParams(
+    ids.filter((id) => !isViewOnly(id)).map((id) => ['id', id])
+  );
 
   const response = await fetch(`/api/people?${query}`, { signal });
 

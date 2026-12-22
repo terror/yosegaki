@@ -140,10 +140,12 @@ function CommentCard({
     timestamp,
     to,
   },
+  readOnly,
   review,
 }: {
   active: boolean;
   comment: Comment;
+  readOnly: boolean;
   review: Review;
 }) {
   const [replying, setReplying] = useState(false);
@@ -180,7 +182,7 @@ function CommentCard({
           }}
           submit='Reply'
         />
-      ) : (
+      ) : readOnly ? null : (
         <div className='flex gap-2'>
           {!resolved && (
             <Button
@@ -210,10 +212,12 @@ function CommentCard({
 
 function SuggestionCard({
   active,
+  readOnly,
   review,
   suggestion: { author, hunks, id, note },
 }: {
   active: boolean;
+  readOnly: boolean;
   review: Review;
   suggestion: Suggestion;
 }) {
@@ -237,38 +241,42 @@ function SuggestionCard({
       ) : (
         <Quote text='This no longer changes anything.' />
       )}
-      <div className='flex gap-2'>
-        {hunks.length > 0 && (
+      {!readOnly && (
+        <div className='flex gap-2'>
+          {hunks.length > 0 && (
+            <Button
+              className='pointer-coarse:h-11'
+              onClick={() => {
+                review.accept(id);
+              }}
+              variant='outline'
+            >
+              Accept
+            </Button>
+          )}
           <Button
             className='pointer-coarse:h-11'
             onClick={() => {
-              review.accept(id);
+              review.dismiss(id);
             }}
-            variant='outline'
+            variant='ghost'
           >
-            Accept
+            Dismiss
           </Button>
-        )}
-        <Button
-          className='pointer-coarse:h-11'
-          onClick={() => {
-            review.dismiss(id);
-          }}
-          variant='ghost'
-        >
-          Dismiss
-        </Button>
-      </div>
+        </div>
+      )}
     </Card>
   );
 }
 
 export function ReviewPanel({
   className,
+  readOnly,
   review,
   snapshot: { active, comments, composing, suggestions },
 }: {
   className?: string;
+  readOnly: boolean;
   review: Review;
   snapshot: ReturnType<Review['getSnapshot']>;
 }) {
@@ -282,6 +290,7 @@ export function ReviewPanel({
         <SuggestionCard
           active={suggestion.id === active}
           key={suggestion.id}
+          readOnly={readOnly}
           review={review}
           suggestion={suggestion}
         />
@@ -296,6 +305,7 @@ export function ReviewPanel({
             active={comment.id === active}
             comment={comment}
             key={comment.id}
+            readOnly={readOnly}
             review={review}
           />
         ),
@@ -344,7 +354,9 @@ export function ReviewPanel({
       {items.map(({ card }) => card)}
       {items.length === 0 && !composing && (
         <p className='text-muted-foreground'>
-          Select some text to comment on it or suggest an edit.
+          {readOnly
+            ? 'No comments or suggestions.'
+            : 'Select some text to comment on it or suggest an edit.'}
         </p>
       )}
       {resolved.length > 0 && (
@@ -365,6 +377,7 @@ export function ReviewPanel({
             active={comment.id === active}
             comment={comment}
             key={comment.id}
+            readOnly={readOnly}
             review={review}
           />
         ))}

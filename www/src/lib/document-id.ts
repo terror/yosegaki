@@ -1,10 +1,16 @@
 const ALPHABET =
   '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz-';
 
-const PATTERN = /^\/d\/([\w-]{1,64})\/?$/;
+const PATTERN = /^\/(?:d\/([\w-]{1,64})|(v\/[\w-]{1,64}))\/?$/;
+
+const VIEW_PREFIX = 'v/';
 
 export function documentPath(id: string): string {
-  return `/d/${id}`;
+  return isViewOnly(id) ? `/${id}` : `/d/${id}`;
+}
+
+export function isViewOnly(id: string): boolean {
+  return id.startsWith(VIEW_PREFIX);
 }
 
 export function newDocumentId(): string {
@@ -15,5 +21,7 @@ export function newDocumentId(): string {
 }
 
 export function parseDocumentId(pathname: string): string | undefined {
-  return PATTERN.exec(pathname)?.[1];
+  const match = PATTERN.exec(pathname);
+
+  return match?.[1] ?? match?.[2];
 }

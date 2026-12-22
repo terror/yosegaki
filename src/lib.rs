@@ -1,22 +1,22 @@
 use {
   self::{
-    arguments::Arguments, assets::Assets, channel::Channel, clients::Clients,
-    completion::Completion, connection::Connection, context::Context,
-    error::Error, fragments::Fragments, frame::Frame, membership::Membership,
-    outbox::Outbox, person::Person, presence::Presence, request::Request,
-    room::Room, room_id::RoomId, room_id_error::RoomIdError, rooms::Rooms,
-    server::Server, storage::Storage, subcommand::Subcommand,
-    throttle::Throttle, write::Write,
+    address::Address, arguments::Arguments, assets::Assets, channel::Channel,
+    clients::Clients, completion::Completion, connection::Connection,
+    context::Context, error::Error, fragments::Fragments, frame::Frame,
+    membership::Membership, outbox::Outbox, person::Person, presence::Presence,
+    request::Request, room::Room, room_id::RoomId, room_id_error::RoomIdError,
+    rooms::Rooms, server::Server, storage::Storage, subcommand::Subcommand,
+    throttle::Throttle, view_id::ViewId, write::Write,
   },
   axum::{
     Json, Router,
     extract::{
-      ConnectInfo, Query, State,
+      ConnectInfo, Path, Query, State,
       ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade, close_code},
     },
     http::{HeaderMap, HeaderName, StatusCode, Uri, header},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
   },
   camino::{Utf8Path, Utf8PathBuf},
   clap::{Parser, ValueHint},
@@ -29,6 +29,7 @@ use {
     BatchId, BytesReader, CrdtType, JoinErrorCode, MAX_MESSAGE_SIZE,
     MessageType, Permission, ProtocolMessage, UpdateStatusCode,
   },
+  rand::distr::{Alphanumeric, SampleString},
   redb::{Database, ReadableTable, Table, TableDefinition},
   rust_embed::{EmbeddedFile, RustEmbed},
   serde::Serialize,
@@ -69,6 +70,7 @@ use {
   std::collections::HashMap,
 };
 
+mod address;
 mod arguments;
 mod assets;
 mod channel;
@@ -92,7 +94,10 @@ mod server;
 mod storage;
 mod subcommand;
 mod throttle;
+mod view_id;
 mod write;
+
+type Members = BTreeMap<(u64, Address), Outbox>;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
 

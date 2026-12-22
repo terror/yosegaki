@@ -2551,6 +2551,7 @@ dependencies = [
  "loro-protocol",
  "postcard",
  "proptest",
+ "rand 0.10.5",
  "redb",
  "rust-embed",
  "serde",

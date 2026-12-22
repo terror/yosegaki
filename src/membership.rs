@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) struct Membership {
+  address: Address,
   cell: Arc<OnceCell<Room>>,
   channel: Channel,
   id: u64,
@@ -8,18 +9,22 @@ pub(crate) struct Membership {
 
 impl Membership {
   pub(crate) fn new(
+    address: Address,
     cell: Arc<OnceCell<Room>>,
     channel: Channel,
     outbox: &Outbox,
     version: &[u8],
   ) -> Self {
     let membership = Self {
+      address,
       cell,
       channel,
       id: outbox.id(),
     };
 
-    membership.room().join(channel, outbox, version);
+    membership
+      .room()
+      .join(&membership.address, channel, outbox, version);
 
     membership
   }
@@ -31,6 +36,6 @@ impl Membership {
 
 impl Drop for Membership {
   fn drop(&mut self) {
-    self.room().leave(self.channel, self.id);
+    self.room().leave(&self.address, self.channel, self.id);
   }
 }

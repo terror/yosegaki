@@ -9,9 +9,9 @@ import {
 } from '@/components/ui/command';
 import { useRecents } from '@/hooks/use-recents';
 import { useTheme } from '@/hooks/use-theme';
+import { documentIcon } from '@/lib/document-icon';
 import { setTheme } from '@/lib/theme';
 import {
-  FileTextIcon,
   FileUpIcon,
   HomeIcon,
   type LucideIcon,
@@ -45,7 +45,7 @@ export function Palette({
   onImport?: () => void;
   onOpen: (documentId: string | undefined) => void;
   onOpenChange: (open: boolean) => void;
-  onRename: () => void;
+  onRename?: () => void;
   open: boolean;
 }) {
   const recents = useRecents();
@@ -88,7 +88,7 @@ export function Palette({
     ...recents
       .filter(({ id }) => id !== documentId)
       .map(({ id, title }) => ({
-        icon: FileTextIcon,
+        icon: documentIcon(id),
         key: id,
         label: title,
         run: () => {
@@ -98,12 +98,16 @@ export function Palette({
   ];
 
   const settings: Action[] = [
-    {
-      icon: UserIcon,
-      key: 'rename',
-      label: 'Change your name',
-      run: onRename,
-    },
+    ...(onRename
+      ? [
+          {
+            icon: UserIcon,
+            key: 'rename',
+            label: 'Change your name',
+            run: onRename,
+          },
+        ]
+      : []),
     {
       icon: opposite === 'dark' ? MoonIcon : SunIcon,
       key: 'theme',

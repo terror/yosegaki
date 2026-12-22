@@ -195,3 +195,84 @@ fn presence_is_removed_on_disconnect() {
     clients[1].receive();
   }
 }
+
+#[test]
+fn unknown_view_is_rejected() {
+  let server = Server::new();
+
+  let mut client = Client::with_room("v/foo");
+
+  client.open(&server);
+
+  client.join(CrdtType::Loro, Vec::new());
+
+  assert_matches!(
+    client.receive(),
+    Some(ProtocolMessage::JoinError { message, .. })
+      if message == "document not found",
+  );
+}
+
+#[test]
+fn viewers_cannot_write() {
+  let mut server = Server::new();
+
+  assert_matches!(server.view("foo"), Err(ureq::Error::StatusCode(404)));
+
+  let mut editor = Client::new();
+
+  editor.connect(&server);
+
+  let view = server.view("foo").unwrap();
+
+  assert_eq!(server.view("foo").unwrap(), view);
+
+  server.restart();
+
+  let mut clients = [editor, Client::with_room(&view)];
+
+  for client in &mut clients {
+    client.connect(&server);
+  }
+
+  clients[0].insert(0, "foo");
+  clients[0].set_presence("foo");
+
+  let document = LoroDoc::new();
+
+  document
+    .get_text("text")
+    .insert(0, &"bar".repeat(100_000))
+    .unwrap();
+
+  let updates = [
+    (CrdtType::Loro, b"foo".to_vec()),
+    (
+      CrdtType::Loro,
+      document.export(ExportMode::all_updates()).unwrap(),
+    ),
+    (CrdtType::Loro, vec![0; 300 * 1024]),
+    (CrdtType::LoroEphemeralStore, b"foo".to_vec()),
+  ];
+
+  for (crdt, update) in updates {
+    clients[1].send_update(crdt, update, UpdateStatusCode::PermissionDenied);
+  }
+
+  Client::settle(&mut clients);
+
+  clients[1].disconnect();
+
+  clients[0].insert(0, "bar");
+
+  Client::settle(&mut clients[..1]);
+
+  clients[1].connect(&server);
+
+  Client::settle(&mut clients);
+
+  for client in clients {
+    assert_eq!(client.text(), "barfoo");
+    assert_eq!(client.presence(), ["foo"]);
+  }
+}

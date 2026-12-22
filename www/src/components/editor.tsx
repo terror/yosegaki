@@ -63,20 +63,22 @@ export function Editor({
   return (
     <div className='flex min-w-0 flex-1 flex-col'>
       <div className='min-h-0 flex-1' ref={parent} />
-      <Toolbar
-        onComment={
-          draft
-            ? undefined
-            : () => {
-                session.compose();
-              }
-        }
-        onRun={(command) => {
-          if (editor.current) {
-            command(editor.current.view);
+      {!session.viewing && (
+        <Toolbar
+          onComment={
+            draft
+              ? undefined
+              : () => {
+                  session.compose();
+                }
           }
-        }}
-      />
+          onRun={(command) => {
+            if (editor.current) {
+              command(editor.current.view);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

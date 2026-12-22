@@ -25,9 +25,9 @@ impl Frame {
   }
 
   pub(crate) fn update(
+    address: &Address,
     batch_id: BatchId,
     channel: Channel,
-    room: &RoomId,
     update: Vec<u8>,
   ) -> Result<Vec<Message>, String> {
     let crdt = channel.crdt();
@@ -36,7 +36,7 @@ impl Frame {
       return Ok(vec![Self::encode(&ProtocolMessage::DocUpdate {
         batch_id,
         crdt,
-        room_id: room.to_string(),
+        room_id: address.to_string(),
         updates: vec![update],
       })?]);
     }
@@ -47,7 +47,7 @@ impl Frame {
       batch_id,
       crdt,
       fragment_count: fragments.len() as u64,
-      room_id: room.to_string(),
+      room_id: address.to_string(),
       total_size_bytes: update.len() as u64,
     })
     .chain((0..).zip(fragments).map(|(index, fragment)| {
@@ -56,7 +56,7 @@ impl Frame {
         crdt,
         fragment: fragment.into(),
         index,
-        room_id: room.to_string(),
+        room_id: address.to_string(),
       }
     }))
     .map(|message| Self::encode(&message))

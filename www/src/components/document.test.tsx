@@ -296,3 +296,100 @@ test('documents can be downloaded', async () => {
   click.mockRestore();
   create.mockRestore();
 });
+
+test('links can be copied', async () => {
+  const session = new Session(
+    'foo',
+    { color: 'blue', name: 'foo' },
+    'ws://127.0.0.1:1',
+    ''
+  );
+
+  const request = spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(async () => Promise.resolve(new Response('v/bar')), {
+      preconnect: () => {},
+    })
+  );
+
+  await act(async () => {
+    render(<Harness session={Promise.resolve(session)} />);
+    await Promise.resolve();
+  });
+
+  for (const [name, link] of [
+    ['Copy link to edit', location.href],
+    ['Copy link to view', 'http://localhost/v/bar'],
+  ]) {
+    fireEvent.click(
+      screen.getAllByRole('button', { name: /^(Share|Copied)$/ })[0]
+    );
+    fireEvent.click(await screen.findByRole('menuitem', { name }));
+
+    await waitFor(async () => {
+      expect(await navigator.clipboard.readText()).toBe(link);
+    });
+  }
+
+  await screen.findAllByRole('button', { name: 'Copied' });
+
+  expect(request).toHaveBeenCalledWith('/api/view/foo', { method: 'POST' });
+
+  request.mockRestore();
+});
+
+test('viewers cannot make changes', async () => {
+  const session = new Session(
+    'v/foo',
+    { color: 'blue', name: 'foo' },
+    'ws://127.0.0.1:1',
+    'foo'
+  );
+
+  await act(async () => {
+    render(<Harness session={Promise.resolve(session)} />);
+    await Promise.resolve();
+  });
+
+  const content = await screen.findByLabelText('Document');
+
+  act(() => {
+    session.review.compose(0, 3);
+    session.review.comment('bar');
+  });
+
+  await screen.findByRole('region', { name: 'Comment by foo' });
+
+  expect(session.getSnapshot().participants).toEqual([]);
+  expect(content.contentEditable).toBe('false');
+
+  fireEvent.keyDown(content, { ctrlKey: true, key: 'b' });
+
+  expect(session.text.toString()).toBe('foo');
+
+  expect(
+    screen
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label') ?? button.textContent)
+  ).toEqual([
+    'Comments and suggestions',
+    'History',
+    'Download',
+    'Copy link',
+    'Copy link',
+    'Close comments',
+    '“foo”',
+  ]);
+
+  fireEvent.click(screen.getByRole('button', { name: 'History' }));
+
+  expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
+  expect(screen.queryByLabelText('Version name')).toBeNull();
+
+  fireEvent.keyDown(window, { ctrlKey: true, key: 'k' });
+
+  await screen.findByRole('option', { name: 'Copy link' });
+
+  for (const name of ['Change your name', 'Comment', 'Suggest an edit']) {
+    expect(screen.queryByRole('option', { name })).toBeNull();
+  }
+});

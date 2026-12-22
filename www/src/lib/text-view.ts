@@ -25,12 +25,13 @@ type Options = {
   effects?: () => StateEffect<unknown>[];
   extensions: Extension;
   onRestore?: () => void;
+  readOnly?: boolean;
 };
 
 export function createTextView(
   parent: HTMLElement,
   { doc, text, undoManager }: Source,
-  { effects, extensions, onRestore }: Options
+  { effects, extensions, onRestore, readOnly = false }: Options
 ) {
   const undo = () => {
     undoManager.undo();
@@ -74,15 +75,24 @@ export function createTextView(
           }
         }),
         extensions,
-        keymap.of([
-          { key: 'Mod-z', preventDefault: true, run: undo, shift: redo },
-          { key: 'Mod-y', preventDefault: true, run: redo },
-          { key: 'Mod-b', preventDefault: true, run: toggleBold },
-          { key: 'Mod-i', preventDefault: true, run: toggleItalic },
-          ...defaultKeymap,
-        ]),
+        readOnly
+          ? [
+              EditorState.readOnly.of(true),
+              EditorView.contentAttributes.of({ tabindex: '0' }),
+              EditorView.editable.of(false),
+              placeholder('Nothing here yet'),
+            ]
+          : [
+              keymap.of([
+                { key: 'Mod-z', preventDefault: true, run: undo, shift: redo },
+                { key: 'Mod-y', preventDefault: true, run: redo },
+                { key: 'Mod-b', preventDefault: true, run: toggleBold },
+                { key: 'Mod-i', preventDefault: true, run: toggleItalic },
+              ]),
+              placeholder('Start writing'),
+            ],
+        keymap.of(defaultKeymap),
         appearance,
-        placeholder('Start writing'),
       ],
     }),
   });

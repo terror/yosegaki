@@ -23,14 +23,38 @@ impl Rooms {
     cell
   }
 
-  pub(crate) async fn get(&self, id: &RoomId) -> Result<Arc<OnceCell<Room>>> {
-    let cell = self.cell(id);
+  pub(crate) async fn get(
+    &self,
+    address: &Address,
+  ) -> Result<Option<Arc<OnceCell<Room>>>> {
+    let id = match address {
+      Address::Edit(id) => id.clone(),
+      Address::View(view) => {
+        let Some(id) = self.storage.resolve(view.clone()).await? else {
+          return Ok(None);
+        };
+
+        id
+      }
+    };
+
+    let cell = self.cell(&id);
 
     cell
-      .get_or_try_init(|| Room::load(id.clone(), self.storage.clone()))
+      .get_or_try_init(|| Room::load(id, self.storage.clone()))
       .await?;
 
-    Ok(cell)
+    Ok(Some(cell))
+  }
+
+  fn loaded(&self, id: &RoomId) -> Option<Arc<OnceCell<Room>>> {
+    self
+      .cells
+      .lock()
+      .unwrap()
+      .get(id)
+      .and_then(Weak::upgrade)
+      .filter(|cell| cell.initialized())
   }
 
   pub(crate) fn new(storage: Storage) -> Self {
@@ -41,8 +65,14 @@ impl Rooms {
   }
 
   pub(crate) fn people(&self, id: &RoomId) -> Option<BTreeSet<Person>> {
-    let cell = self.cells.lock().unwrap().get(id).and_then(Weak::upgrade)?;
+    Some(self.loaded(id)?.get()?.people())
+  }
 
-    Some(cell.get()?.people())
+  pub(crate) async fn view(&self, id: RoomId) -> Result<Option<Address>> {
+    if self.loaded(&id).is_none() {
+      return Ok(None);
+    }
+
+    Ok(Some(Address::View(self.storage.view(id).await?)))
   }
 }

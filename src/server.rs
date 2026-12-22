@@ -48,6 +48,12 @@ impl Server {
           },
         ),
       )
+      .route(
+        "/api/view/{id}",
+        post(async |State(context): State<Context>, Path(id)| {
+          Self::view(&context.rooms, id).await
+        }),
+      )
       .route("/health", get(async || "ok"))
       .fallback_service(get(async |uri: Uri| Assets::respond(&uri)))
       .layer(CompressionLayer::new())
@@ -112,6 +118,21 @@ impl Server {
     select! {
       () = interrupt => {}
       () = terminate => {}
+    }
+  }
+
+  async fn view(rooms: &Rooms, id: String) -> Result<String, StatusCode> {
+    let id = id
+      .parse::<RoomId>()
+      .map_err(|_error| StatusCode::BAD_REQUEST)?;
+
+    match rooms.view(id).await {
+      Ok(Some(address)) => Ok(address.to_string()),
+      Ok(None) => Err(StatusCode::NOT_FOUND),
+      Err(error) => {
+        tracing::error!("{error}");
+        Err(StatusCode::INTERNAL_SERVER_ERROR)
+      }
     }
   }
 }

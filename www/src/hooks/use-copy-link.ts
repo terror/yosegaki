@@ -19,9 +19,20 @@ export function useCopyLink() {
     };
   }, [state]);
 
-  const copy = async () => {
+  const copy = async (link: Promise<string> | string) => {
     try {
-      await navigator.clipboard.writeText(location.href);
+      if (typeof link === 'string') {
+        await navigator.clipboard.writeText(link);
+      } else {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/plain': link.then(
+              (link) => new Blob([link], { type: 'text/plain' })
+            ),
+          }),
+        ]);
+      }
+
       setState('copied');
     } catch {
       setState('failed');

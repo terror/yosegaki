@@ -15,4 +15,12 @@ pub(crate) enum Request {
     reply: oneshot::Sender<Vec<(u64, Vec<u8>)>>,
     room: RoomId,
   },
+  Resolve {
+    reply: oneshot::Sender<Option<RoomId>>,
+    view: ViewId,
+  },
+  View {
+    reply: oneshot::Sender<ViewId>,
+    room: RoomId,
+  },
 }

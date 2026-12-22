@@ -6,6 +6,7 @@ use {
   loro_protocol::{BatchId, CrdtType, ProtocolMessage, UpdateStatusCode},
   proptest::prelude::*,
   std::{
+    assert_matches,
     collections::{BTreeMap, HashMap},
     io::{BufRead, BufReader},
     net::{TcpListener, TcpStream},

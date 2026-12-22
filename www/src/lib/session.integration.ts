@@ -228,3 +228,37 @@ test('suggestions reach everyone when accepted', async () => {
   bar.close();
   baz.close();
 });
+
+test('viewers see changes but cannot make them', async () => {
+  const foo = await open('viewed', 'foo');
+
+  foo.type('foo');
+
+  const response = await Bun.fetch(
+    url.replace('ws', 'http').replace('sync', 'view/viewed'),
+    { method: 'POST' }
+  );
+
+  const bar = await open(await response.text(), 'bar');
+
+  await waitFor(() => {
+    expect(bar.text()).toBe('foo');
+    expect(bar.names()).toEqual(['foo']);
+  });
+
+  bar.session.text.insert(0, 'bar');
+  bar.session.doc.commit();
+
+  foo.type('baz');
+
+  await waitFor(() => {
+    expect(bar.text()).toBe('barfoobaz');
+  });
+
+  expect(foo.text()).toBe('foobaz');
+  expect(foo.names()).toEqual(['foo']);
+  expect(bar.session.getSnapshot().status).toBe('joined');
+
+  foo.close();
+  bar.close();
+});

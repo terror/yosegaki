@@ -7,12 +7,13 @@ import { Button } from '@/components/ui/button';
 import type { Dialog } from '@/hooks/use-dialog';
 import { useFileDrop } from '@/hooks/use-file-drop';
 import { describeDay, describePresence } from '@/lib/describe';
+import { documentIcon } from '@/lib/document-icon';
 import { readMarkdown } from '@/lib/import';
 import type { People } from '@/lib/people';
 import { loadPerson, savePerson } from '@/lib/person';
 import type { Recent } from '@/lib/recents';
 import { cn } from '@/lib/utils';
-import { ArrowUpIcon, FileTextIcon, FileUpIcon, LinkIcon } from 'lucide-react';
+import { ArrowUpIcon, FileUpIcon, LinkIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 const MAX_AVATARS = 3;
@@ -178,6 +179,8 @@ export function Home({
                   .map(({ editedAt, id, title }) => {
                     const present = people[id] ?? [];
 
+                    const Icon = documentIcon(id);
+
                     return (
                       <li key={id}>
                         <DocumentLink
@@ -185,7 +188,7 @@ export function Home({
                           documentId={id}
                           onOpen={onOpen}
                         >
-                          <FileTextIcon
+                          <Icon
                             className='size-4 shrink-0'
                             strokeWidth={1.75}
                           />

@@ -58,6 +58,13 @@ impl Server {
     self.child.wait().unwrap()
   }
 
+  pub(crate) fn view(&self, room: &str) -> Result<String, ureq::Error> {
+    ureq::post(format!("http://{}/api/view/{room}", self.address))
+      .send_empty()?
+      .body_mut()
+      .read_to_string()
+  }
+
   pub(crate) fn with_arguments(arguments: &'static [&'static str]) -> Self {
     let directory = TempDir::new().unwrap();
 
