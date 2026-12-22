@@ -6,6 +6,7 @@ import {
   toggleItalic,
   toggleList,
 } from '@/lib/format';
+import { insertTable } from '@/lib/table-editing';
 import type { Command } from '@codemirror/view';
 import {
   BoldIcon,
@@ -15,6 +16,7 @@ import {
   ListChecksIcon,
   ListIcon,
   MessageSquareIcon,
+  TableIcon,
 } from 'lucide-react';
 
 const ITEMS = [
@@ -23,6 +25,7 @@ const ITEMS = [
   { command: toggleItalic, icon: ItalicIcon, label: 'Italic' },
   { command: toggleList, icon: ListIcon, label: 'List' },
   { command: toggleChecklist, icon: ListChecksIcon, label: 'Checklist' },
+  { command: insertTable, icon: TableIcon, label: 'Table' },
 ];
 
 export function Toolbar({
@@ -37,13 +40,13 @@ export function Toolbar({
   return (
     <div
       aria-label='Formatting'
-      className='flex shrink-0 justify-between border-t px-1 py-1 sm:hidden'
+      className='flex shrink-0 justify-between overflow-x-auto border-t px-1 py-1 sm:hidden'
       role='toolbar'
     >
       {ITEMS.map(({ command, icon: Icon, label }) => (
         <Button
           aria-label={label}
-          className='size-11'
+          className='h-11 min-w-10 flex-1'
           key={label}
           onClick={() => {
             onRun(command);
@@ -59,7 +62,7 @@ export function Toolbar({
       ))}
       <Button
         aria-label='Add an image'
-        className='size-11'
+        className='h-11 min-w-10 flex-1'
         onClick={onImage}
         size='icon'
         variant='ghost'
@@ -69,7 +72,7 @@ export function Toolbar({
       {onComment && (
         <Button
           aria-label='Comment'
-          className='size-11'
+          className='h-11 min-w-10 flex-1'
           onClick={onComment}
           size='icon'
           variant='ghost'

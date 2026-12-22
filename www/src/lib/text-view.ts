@@ -1,6 +1,7 @@
 import { appearance } from '@/lib/appearance';
 import { applyTransaction, deltaToChanges } from '@/lib/changes';
 import { toggleBold, toggleItalic } from '@/lib/format';
+import { tableEditing } from '@/lib/table-editing';
 import { defaultKeymap } from '@codemirror/commands';
 import {
   Annotation,
@@ -90,6 +91,7 @@ export function createTextView(
                 { key: 'Mod-i', preventDefault: true, run: toggleItalic },
               ]),
               placeholder('Start writing'),
+              tableEditing,
             ],
         keymap.of(defaultKeymap),
         appearance,

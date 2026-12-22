@@ -1,23 +1,41 @@
+import { TableHandles } from '@/components/table-handles';
 import { Toolbar } from '@/components/toolbar';
 import type { Draft } from '@/lib/draft';
 import { createDraftEditor } from '@/lib/draft-editor';
 import { createEditor } from '@/lib/editor';
 import { insertImages } from '@/lib/image-upload';
 import type { Session } from '@/lib/session';
-import { type RefObject, useEffect, useRef } from 'react';
+import { TableControls } from '@/lib/table-controls';
+import { insertTable } from '@/lib/table-editing';
+import type { Command } from '@codemirror/view';
+import {
+  type RefObject,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
+
+export type EditorHandle = {
+  addTable: () => void;
+};
 
 export function Editor({
   draft,
+  handle,
   picker,
   session,
 }: {
   draft: Draft | undefined;
+  handle: RefObject<EditorHandle | null>;
   picker: RefObject<HTMLInputElement | null>;
   session: Session;
 }) {
   const parent = useRef<HTMLDivElement>(null);
 
   const editor = useRef<ReturnType<typeof createEditor>>(null);
+
+  const [controls] = useState(() => new TableControls());
 
   const position = useRef({
     anchor: session.cursor,
@@ -31,9 +49,14 @@ export function Editor({
           parent.current!,
           draft,
           session.review.author(),
-          session.documentId
+          session.documentId,
+          controls.extension
         )
-      : createEditor(parent.current!, session);
+      : createEditor(
+          parent.current!,
+          session,
+          session.viewing ? [] : controls.extension
+        );
 
     editor.current = current;
 
@@ -66,11 +89,25 @@ export function Editor({
       editor.current = null;
       current.destroy();
     };
-  }, [draft, session]);
+  }, [controls, draft, session]);
+
+  const run = (command: Command) => {
+    if (editor.current) {
+      command(editor.current.view);
+    }
+  };
+
+  useImperativeHandle(handle, () => ({
+    addTable: () => {
+      run(insertTable);
+      editor.current?.view.focus();
+    },
+  }));
 
   return (
     <div className='flex min-w-0 flex-1 flex-col'>
       <div className='min-h-0 flex-1' ref={parent} />
+      <TableHandles controls={controls} />
       <input
         accept='image/*'
         aria-label='Image files'
@@ -99,11 +136,7 @@ export function Editor({
                   session.compose();
                 }
           }
-          onRun={(command) => {
-            if (editor.current) {
-              command(editor.current.view);
-            }
-          }}
+          onRun={run}
         />
       )}
     </div>

@@ -1,5 +1,6 @@
 import { ownImage } from '@/lib/images';
 import { still } from '@/lib/still';
+import { placeAt } from '@/lib/table-layout';
 import { syntaxTree } from '@codemirror/language';
 import {
   type EditorState,
@@ -147,7 +148,8 @@ function decorate(
     selection.ranges.some((range) => range.from <= to && range.to >= from);
 
   const isActive = (position: number) => {
-    const { from, to } = doc.lineAt(position);
+    const { from, to } =
+      placeAt(state, position)?.cell.content ?? doc.lineAt(position);
     return isSelected(from, to);
   };
 
@@ -298,7 +300,11 @@ function decorate(
           hide(from, to);
           break;
         case 'Escape':
-          hide(from, from + 1);
+          if (doc.sliceString(from + 1, to) === '|' && placeAt(state, from)) {
+            decorations.push(Decoration.replace({}).range(from, from + 1));
+          } else {
+            hide(from, from + 1);
+          }
           break;
         case 'HeaderMark':
           if (from === parent?.from) {
@@ -343,7 +349,9 @@ function decorate(
           hide(from, Math.min(to + 1, skipSpaces(to)));
           break;
         case 'Table':
-          styleLines('cm-table', node);
+          if (!placeAt(state, from)) {
+            styleLines('cm-table-source', node);
+          }
           break;
         default:
           break;
@@ -532,7 +540,7 @@ const theme = EditorView.baseTheme({
     backgroundRepeat: 'no-repeat',
     backgroundSize: '100% 1px',
   },
-  '.cm-table': {
+  '.cm-table-source': {
     fontFamily: 'var(--font-mono)',
     fontSize: '0.875em',
   },

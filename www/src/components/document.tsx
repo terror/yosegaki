@@ -1,7 +1,7 @@
 import { Avatars } from '@/components/avatars';
 import { type Confirmation, ConfirmDialog } from '@/components/confirm-dialog';
 import { DraftBar } from '@/components/draft-bar';
-import { Editor } from '@/components/editor';
+import { Editor, type EditorHandle } from '@/components/editor';
 import { Gone } from '@/components/gone';
 import { NameDialog } from '@/components/name-dialog';
 import { type Action, Palette } from '@/components/palette';
@@ -43,6 +43,7 @@ import {
   LinkIcon,
   MessageSquareIcon,
   PrinterIcon,
+  TableIcon,
   Trash2Icon,
   UserIcon,
   UsersIcon,
@@ -170,6 +171,8 @@ export default function Document({
   const [confirmation, setConfirmation] = useState<Confirmation>();
 
   const [past, setPast] = useState(false);
+
+  const editor = useRef<EditorHandle>(null);
 
   const picker = useRef<HTMLInputElement>(null);
 
@@ -420,6 +423,14 @@ export default function Document({
               picker.current?.click();
             },
           },
+          {
+            icon: TableIcon,
+            key: 'table',
+            label: 'Add a table',
+            run: () => {
+              editor.current?.addTable();
+            },
+          },
         ]),
     ...(draft || viewing || !ready
       ? []
@@ -638,7 +649,14 @@ export default function Document({
       </header>
       <main className='flex min-h-0 flex-1 flex-col' inert={past}>
         <div className='relative flex min-h-0 flex-1'>
-          {ready && <Editor draft={draft} picker={picker} session={session} />}
+          {ready && (
+            <Editor
+              draft={draft}
+              handle={editor}
+              picker={picker}
+              session={session}
+            />
+          )}
           {ready && (
             <AnimatePresence initial={false}>
               {reviewing && (

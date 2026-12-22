@@ -1,5 +1,6 @@
 import { links } from '@/lib/links';
 import { livePreview } from '@/lib/live-preview';
+import { tableLayout } from '@/lib/table-layout';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { EditorState, type Extension } from '@codemirror/state';
@@ -53,5 +54,6 @@ export const appearance: Extension = [
     extensions: { remove: ['SetextHeading'] },
   }),
   syntaxHighlighting(highlightStyle),
+  tableLayout,
   theme,
 ];

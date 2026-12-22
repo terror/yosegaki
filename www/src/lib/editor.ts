@@ -5,7 +5,7 @@ import { selectionMenu } from '@/lib/selection-menu';
 import type { Session } from '@/lib/session';
 import { spelling } from '@/lib/spelling';
 import { createTextView, synced } from '@/lib/text-view';
-import type { Text } from '@codemirror/state';
+import type { Extension, Text } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 
 const TITLE_LINES = 20;
@@ -58,7 +58,11 @@ function reviewMarks({ review }: Session): Mark[] {
   ];
 }
 
-export function createEditor(parent: HTMLElement, session: Session) {
+export function createEditor(
+  parent: HTMLElement,
+  session: Session,
+  extension: Extension = []
+) {
   const { presence, review } = session;
 
   const compose = () => {
@@ -98,6 +102,7 @@ export function createEditor(parent: HTMLElement, session: Session) {
   const { destroy, view } = createTextView(parent, session, {
     effects: cursorEffects,
     extensions: [
+      extension,
       spelling,
       EditorView.contentAttributes.of({ 'aria-label': 'Document' }),
       EditorView.domEventHandlers({

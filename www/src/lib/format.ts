@@ -1,3 +1,4 @@
+import { placeAt } from '@/lib/table-layout';
 import {
   type ChangeSpec,
   EditorSelection,
@@ -30,7 +31,9 @@ function selectedLines(state: EditorState): Line[] {
     })
   );
 
-  return [...numbers].map((number) => state.doc.line(number));
+  return [...numbers]
+    .map((number) => state.doc.line(number))
+    .filter(({ from }) => !placeAt(state, from));
 }
 
 function changeLines(
